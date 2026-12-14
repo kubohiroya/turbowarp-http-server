@@ -82,6 +82,28 @@ turbowarp-http-server \
 
 証明書の発行、更新、配布、OS/browser の trust 設定はこの package の責務外です。Internet-facing deployment では reverse proxy で TLS termination し、認証が必要な場合は Cloudflare/OAuth の deployment path を使います。
 
+環境変数でも設定できます。コマンドラインのオプションが優先されます。
+
+| 環境変数 | 対応するオプション |
+|---|---|
+| `HOST` / `PORT` | `--host` / `--port` |
+| `COMMUNITY`（`1`・`true`・`yes`） | `--community` |
+| `TURBOWARP_HTTP_DIGEST_FILE` / `TURBOWARP_HTTP_DIGEST_REALM` | `--auth-digest` / `--auth-realm` |
+| `TURBOWARP_HTTP_TLS_CERT` / `TURBOWARP_HTTP_TLS_KEY` | `--tls-cert` / `--tls-key` |
+
+`--auth-digest` と `--auth-realm`、`--tls-cert` と `--tls-key` は、それぞれ必ず組で指定します。`turbowarp-http-digest` には `init`・`add` のほかに、パスワードを更新する `passwd <file> <username>` と、利用者を削除する `delete <file> <username>` があります。パスワードは `--password`、環境変数 `TURBOWARP_HTTP_DIGEST_PASSWORD`、対話入力のいずれかで渡し、`--realm` は `TURBOWARP_HTTP_DIGEST_REALM` でも渡せます。
+
+同じ CLI で、project を配備用の成果物へ compile することもできます。`--target` は必須、`--format` は `turbowarp-json`（既定）または `ir`、`--target-config` と `--manifest-lock` は任意です。出力先が空でない場合は `--force` を付けたときだけ置き換えます。
+
+```bash
+turbowarp-http-server compile \
+  --input ./project.json \
+  --output ./generated-worker \
+  --target cloudflare-workers
+```
+
+詳しくは [TurboWarp → Cloudflare Workers/Hono コンパイラ設計](docs/cloudflare-worker-compiler.ja.md) を参照してください。
+
 サーバは次の経路を提供します。
 
 | Route | Purpose |
