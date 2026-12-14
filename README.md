@@ -993,4 +993,4 @@ Useful commands:
 
 [Mozilla Public License 2.0](LICENSE) (SPDX: `MPL-2.0`).
 
-固定入力の編集範囲・互換性・切戻しについては [固定入力の編集](docs/fixed-input-editors.ja.md) を参照してください。
+For the scope, compatibility, and rollback of fixed input editing, see [Fixed input editing](docs/fixed-input-editors.ja.md) (Japanese).
