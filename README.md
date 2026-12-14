@@ -163,7 +163,7 @@ The reviewed JavaScript build is committed to this repository, so users do not n
 Install an exact version that you have reviewed:
 
 ```bash
-pnpm add --save-exact @kubohiroya/turbowarp-http-server@0.7.2
+pnpm add --save-exact @kubohiroya/turbowarp-http-server@0.7.3
 ```
 
 Load the standalone bundle from:
@@ -175,7 +175,7 @@ node_modules/@kubohiroya/turbowarp-http-server/dist/turbowarp-http-server.js
 A version-pinned CDN URL is:
 
 ```text
-https://cdn.jsdelivr.net/npm/@kubohiroya/turbowarp-http-server@0.7.2/dist/turbowarp-http-server.js
+https://cdn.jsdelivr.net/npm/@kubohiroya/turbowarp-http-server@0.7.3/dist/turbowarp-http-server.js
 ```
 
 ## Quick start
