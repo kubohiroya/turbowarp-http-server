@@ -49,6 +49,51 @@ From an installed package:
 turbowarp-http-server --host 127.0.0.1 --port 8787
 ```
 
+On a venue LAN without internet access, you can enable HTTP Digest authentication with an htdigest file.
+
+```bash
+turbowarp-http-digest init ./users.htdigest --realm turbowarp-lan
+turbowarp-http-digest add ./users.htdigest alice --realm turbowarp-lan
+
+turbowarp-http-server \
+  --host 0.0.0.0 \
+  --port 8787 \
+  --auth-digest ./users.htdigest \
+  --auth-realm turbowarp-lan
+```
+
+`--auth-digest` and `--auth-realm` must be given together. Besides `init` and `add`, `turbowarp-http-digest` has `passwd <file> <username>` (update a password) and `delete <file> <username>`. The password is read from `--password`, from `TURBOWARP_HTTP_DIGEST_PASSWORD`, or typed interactively; `--realm` can also come from `TURBOWARP_HTTP_DIGEST_REALM`. Digest authentication is off by default. The authenticated username reaches TurboWarp handlers as the runtime-owned `x-turbowarp-http-auth-user` request header (a client-sent header of that name is overwritten), and the `/ws` endpoint accepts only localhost peers.
+
+If you already have a certificate and private key, the server can serve HTTPS directly. `--tls-cert` and `--tls-key` must be given together. Issuing, renewing and trusting certificates is outside this package.
+
+```bash
+turbowarp-http-server \
+  --host 0.0.0.0 \
+  --port 8787 \
+  --tls-cert ./certs/server.crt \
+  --tls-key ./certs/server.key
+```
+
+Every server option can also come from an environment variable; command-line options take precedence.
+
+| Environment variable | Same as |
+|---|---|
+| `HOST` / `PORT` | `--host` / `--port` |
+| `COMMUNITY` (`1`, `true`, `yes`) | `--community` |
+| `TURBOWARP_HTTP_DIGEST_FILE` / `TURBOWARP_HTTP_DIGEST_REALM` | `--auth-digest` / `--auth-realm` |
+| `TURBOWARP_HTTP_TLS_CERT` / `TURBOWARP_HTTP_TLS_KEY` | `--tls-cert` / `--tls-key` |
+
+The same CLI can also compile a project into deployment artifacts. `--target` is required; `--format` is `turbowarp-json` (default) or `ir`; `--target-config` and `--manifest-lock` are optional; a non-empty output directory is replaced only with `--force`.
+
+```bash
+turbowarp-http-server compile \
+  --input ./project.json \
+  --output ./generated-worker \
+  --target cloudflare-workers
+```
+
+See the [compiler design](docs/cloudflare-worker-compiler.ja.md) for the details.
+
 The server exposes:
 
 | Route | Purpose |
