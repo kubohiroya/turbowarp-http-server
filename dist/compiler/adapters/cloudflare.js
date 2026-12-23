@@ -410,7 +410,7 @@ function packageJson(ir) {
         private: true,
         type: 'module',
         scripts: { dev: 'wrangler dev', deploy: 'wrangler deploy', typecheck: 'tsc --noEmit' },
-        dependencies: { hono: '^4.13.8', ...(usesAuth ? { jose: '^6.1.0' } : {}) },
+        dependencies: { hono: '^5.0.5', ...(usesAuth ? { jose: '^6.1.0' } : {}) },
         devDependencies: { '@cloudflare/workers-types': '^5.20260919.1', typescript: '^5.9.3', wrangler: '^4.135.0' }
     }, null, 2)}\n`;
 }
