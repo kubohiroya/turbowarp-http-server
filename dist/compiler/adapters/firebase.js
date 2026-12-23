@@ -401,10 +401,10 @@ function functionsPackage(ir) {
             deploy: 'firebase deploy --config ../firebase.json --only functions,firestore,storage'
         },
         dependencies: {
-            '@hono/node-server': '^2.1.1',
+            '@hono/node-server': '^2.1.13',
             'firebase-admin': '^14.4.0',
             'firebase-functions': '^7.4.0',
-            hono: '^4.13.8'
+            hono: '^5.0.5'
         },
         devDependencies: { '@types/node': '^24.13.3', 'firebase-tools': '^15.30.2', typescript: '^5.9.3' }
     }, null, 2)}\n`;

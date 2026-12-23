@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-http-server",
-  "version": "0.7.6",
+  "version": "0.7.7",
   "description": "A TurboWarp extension for connecting block programs to an HTTP bridge server.",
   "author": {
     "name": "Hiroya Kubo",
@@ -70,18 +70,19 @@
     "pages:build": "node scripts/prepare-pages.mjs"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.1",
-    "hono": "^4.13.8",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.5",
     "ws": "^8.18.3"
   },
   "peerDependencies": {
     "@kubohiroya/turbowarp-named-data": "^0.9.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260919.1",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^9.39.5",
+    "@kubohiroya/turbowarp-extension-data-editor": "^0.11.5",
     "@kubohiroya/turbowarp-extension-manifest": "^0.10.0",
-    "@kubohiroya/turbowarp-named-data": "^0.9.0",
+    "@kubohiroya/turbowarp-named-data": "0.9.1",
     "@kubohiroya/turbowarp-structured-data": "^0.13.0",
     "@kubohiroya/vite-plugin-turbowarp-extension": "^1.0.0",
     "@types/node": "^24.13.3",
@@ -96,8 +97,7 @@
     "typescript-eslint": "^8.66.0",
     "vite": "^8.2.2",
     "vitest": "^4.1.10",
-    "wrangler": "4.168.0",
-    "@kubohiroya/turbowarp-extension-data-editor": "^0.11.5"
+    "wrangler": "4.168.0"
   },
   "gitHead": "a1bf89b8787f9270e591f43512b427ada69f85ef",
   "x-turbowarp-source": {
