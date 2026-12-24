@@ -14,7 +14,7 @@ A companion package with both a CLI HTTP bridge server and a TurboWarp extension
 
 ## Minimal demo
 
-[TurboWarp Editor — open demo](https://turbowarp.org/editor?project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-http-server%2Fsamples%2Frespond-hello-http.sb3) · [SB3 download](https://kubohiroya.github.io/turbowarp-http-server/samples/respond-hello-http.sb3)
+[TurboWarp Plus Editor — open demo](https://kubohiroya.github.io/turbowarp-plus-editor/editor.html?lang=en&project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-http-server%2Fsamples%2Frespond-hello-http.sb3) · [SB3 download](https://kubohiroya.github.io/turbowarp-http-server/samples/respond-hello-http.sb3)
 
 Requires Node.js 24+ and this repository CLI bridge with dependencies installed. Run `node dist/cli.js --host 127.0.0.1 --port 8787`. Green flag resets without connecting; C connects, S reads state. `curl http://127.0.0.1:8787/hello` returns `Hello from TurboWarp`. X disconnects; Ctrl+C stops the CLI. Pages only hosts the project and does not run a server. HTTPS Editor to loopback ws depends on browser local-network/mixed-content policy; use a local Editor or trusted wss bridge if needed. External hosts, TLS/wss, cross-browser permissions, authentication and production hosting remain unverified.
 

@@ -14,7 +14,7 @@ CLI で起動する HTTP ブリッジサーバと、そのサーバへ WebSocket
 
 ## 最小デモ
 
-[TurboWarp Editorで開く](https://turbowarp.org/editor?project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-http-server%2Fsamples%2Frespond-hello-http.sb3) · [SB3をダウンロード](https://kubohiroya.github.io/turbowarp-http-server/samples/respond-hello-http.sb3)
+[TurboWarp Plus Editorで開く](https://kubohiroya.github.io/turbowarp-plus-editor/editor.html?lang=ja&project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-http-server%2Fsamples%2Frespond-hello-http.sb3) · [SB3をダウンロード](https://kubohiroya.github.io/turbowarp-http-server/samples/respond-hello-http.sb3)
 
 repoをcloneし依存install後 `node dist/cli.js --host 127.0.0.1 --port 8787`。SB3の緑旗→C→Sでtrue。別ターミナルで `curl http://127.0.0.1:8787/hello` とすると `Hello from TurboWarp`。Xで切断しCLIをCtrl+Cで停止。再実行は緑旗から。bridge URLは非表示変数に保存し、公開SB3にはloopbackだけを使用。
 
