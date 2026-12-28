@@ -58,7 +58,7 @@ JSON、record result、binary参照、resourceはcompilerが割り当てるlexic
 
 target-neutral上限は固定です。
 
-- loop literal bound: `0..1000`
+- `control_repeat`のloop literal bound: `0..1000`（Structured Dataの`for each`の`MAX`には固定の上限を設けません）
 - loop nesting: 最大8
 - route worst-case work: 最大10,000
 

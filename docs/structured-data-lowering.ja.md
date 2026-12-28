@@ -107,7 +107,7 @@ grammar IDは`tw-structured-path@1`です。compiler自身が次のliteral gramm
 
 ## Iteration
 
-`forEach`の`MAX`は1以上1000以下のinteger literalだけを受理します（`TW2_STRUCTURED_INVALID_MAX`）。IR validatorでは通常loopと共通のnesting上限8とroute worst-case work上限10000も適用します。
+`forEach`の`MAX`は1以上のinteger literalだけを受理します（`TW2_STRUCTURED_INVALID_MAX`）。固定の上限はなく、マニフェストが宣言する`maximum`（Structured Data 0.17系までは1000）も適用しません。その版のブラウザ版は、1000を超える`MAX`を実行時に拒否します。IR validatorでは通常loopと共通のnesting上限8とroute worst-case work上限10000も適用します。
 
 `json-for-each`はroot（`named-value`）を1回だけ評価するので、ループ開始時の値を反復します。ブラウザもループ開始時に要素を写し取るので、本体での`set`、`delete`、`delete data`は反復に影響しません。
 

@@ -174,11 +174,12 @@ function analyzeStatement(statement, bindings, context) {
                 report(context, 'TW2_BINDING_DUPLICATE', `Iteration loop ID ${statement.loopId} is already active.`, 'Nested Structured Data loops require distinct lexical IDs.', 'Generate a unique loop ID from the source block.', statement.sourceRef);
             }
         }
-        const minimum = statement.kind === 'json-for-each' ? 1 : 0;
+        // The project chooses the bound of a for-each; the route work budget still applies to it.
+        const [minimum, maximum] = statement.kind === 'json-for-each' ? [1, Number.MAX_SAFE_INTEGER] : [0, context.policy.maxLoopIterations];
         if (!Number.isSafeInteger(statement.maxIterations) ||
             statement.maxIterations < minimum ||
-            statement.maxIterations > context.policy.maxLoopIterations) {
-            report(context, 'TW2_LOOP_BOUND_INVALID', `Loop maxIterations must be an integer from ${minimum} to ${context.policy.maxLoopIterations}.`, 'Server loops require a statically proven finite bound.', 'Use a literal bound within the supported range.', statement.sourceRef);
+            statement.maxIterations > maximum) {
+            report(context, 'TW2_LOOP_BOUND_INVALID', `Loop maxIterations must be an integer from ${minimum} to ${maximum}.`, 'Server loops require a statically proven finite bound.', 'Use a literal bound within the supported range.', statement.sourceRef);
         }
         if (nextDepth > context.policy.maxLoopNesting) {
             report(context, 'TW2_LOOP_NESTING_EXCEEDED', `Loop nesting exceeds the ${context.policy.maxLoopNesting} level limit.`, 'Deeply nested bounded loops can still create excessive work.', 'Flatten the iteration or split the handler.', statement.sourceRef);

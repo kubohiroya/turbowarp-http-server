@@ -273,9 +273,9 @@ export class StructuredDataLoweringContext {
     }
     literalMaximum(expression, sourceRef) {
         const value = expression?.kind === 'literal' && expression.valueType === 'number' ? expression.value : undefined;
-        if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 1000)
+        if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1)
             return value;
-        this.report('TW2_STRUCTURED_INVALID_MAX', 'Structured Data for-each maximum must be an integer literal from 1 to 1000.', 'A static maximum is required to prove the route work bound.', 'Use a numeric literal within the supported range.', sourceRef);
+        this.report('TW2_STRUCTURED_INVALID_MAX', 'Structured Data for-each maximum must be an integer literal of 1 or more.', 'A static maximum is required to prove the route work bound.', 'Use a whole number of 1 or more.', sourceRef);
         return undefined;
     }
     missingArgument(name, sourceRef) {

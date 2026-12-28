@@ -271,8 +271,8 @@ function parseStatement(value, location) {
     if (kind === 'json-for-each') {
         exactKeys(statement, ['kind', 'loopId', 'root', 'path', 'maxIterations', 'body', 'sourceRef'], location);
         const maxIterations = integer(statement.maxIterations, `${location}.maxIterations`);
-        if (maxIterations < 1 || maxIterations > 1000) {
-            throw new Error(`${location}.maxIterations must be from 1 to 1000.`);
+        if (!Number.isSafeInteger(maxIterations) || maxIterations < 1) {
+            throw new Error(`${location}.maxIterations must be 1 or more.`);
         }
         return optional({
             kind,

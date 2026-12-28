@@ -21,7 +21,7 @@ export const KNOWN_SERVER_OPERATIONS = {
     'structuredData.delete': signature('deleteAtPath', 'COMMAND', [nameArgument(), pathArgument()], 'void', 'state'),
     'structuredData.deleteData': signature('deleteStructuredData', 'COMMAND', [nameArgument()], 'void', 'state'),
     'structuredData.deleteSchema': signature('deleteSchema', 'COMMAND', [stringArgument('SCHEMA_ID'), stringArgument('VERSION')], 'void', 'state'),
-    'structuredData.forEach': signature('forEachAtPath', 'LOOP', [{ id: 'MAX', type: NUMBER, staticLiteral: true, minimum: 1, maximum: 1000 }, nameArgument(), pathArgument()], 'void', 'control'),
+    'structuredData.forEach': signature('forEachAtPath', 'LOOP', [{ id: 'MAX', type: NUMBER, staticLiteral: true, minimum: 1 }, nameArgument(), pathArgument()], 'void', 'control'),
     'structuredData.get': signature('getJsonAtPath', 'REPORTER', [nameArgument(), pathArgument()], 'jsonText', 'pure'),
     'structuredData.getText': signature('getTextAtPath', 'REPORTER', [nameArgument(), pathArgument()], 'string', 'pure'),
     'structuredData.has': signature('hasPath', 'BOOLEAN', [nameArgument(), pathArgument()], 'boolean', 'pure'),
@@ -53,7 +53,7 @@ export function validateServerOperationHint(block) {
     const actual = {
         opcode: block.opcode,
         blockType: block.blockType,
-        arguments: block.arguments,
+        arguments: operation === 'structuredData.forEach' ? withoutMaximum(block.arguments) : block.arguments,
         resultType: block.resultType,
         effect: block.effect,
         immutable: block.immutable
@@ -61,6 +61,16 @@ export function validateServerOperationHint(block) {
     if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         operationMismatch(block, operation, 'block signature does not match the compiler allowlist');
     }
+}
+/** Structured Data up to 0.17 declares a maximum of 1000 for MAX. The compiler does not enforce it. */
+function withoutMaximum(argumentsValue) {
+    return argumentsValue.map((argument) => {
+        if (argument.id !== 'MAX')
+            return argument;
+        const rest = { ...argument };
+        delete rest.maximum;
+        return rest;
+    });
 }
 function signature(opcode, blockType, argumentsValue, resultType, effect, immutable = true) {
     return { opcode, blockType, arguments: argumentsValue, resultType, effect, immutable };
