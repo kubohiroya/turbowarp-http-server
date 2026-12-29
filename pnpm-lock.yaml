@@ -12,7 +12,7 @@ importers:
         specifier: ^2.1.13
         version: 2.1.13(hono@5.0.5)
       '@kubohiroya/turbowarp-named-functions':
-        specifier: ^0.24.2
+        specifier: '>=0.24.2 <0.27.0'
         version: 0.24.2
       '@kubohiroya/turbowarp-yaml-json':
         specifier: ^0.14.0
