@@ -52,9 +52,13 @@ union typeは次の形式です。
 
 ## Expressionとstatement
 
-すべてのexpressionは`valueType`を持ちます。v2で定義済みのexpressionはliteral、request、request-value、concat、handler-variable、handler-variable-exists、handler-variable-names、bindingに加え、KVS get／has／list、明示的なJSON parse／serialize、path操作、iteration reporter、Structured Dataの名前付きの値の読み出し・解析・text化です。
+すべてのexpressionは`valueType`を持ちます。v2で定義済みのexpressionはliteral、request、request-value、concat、scratch-operator、html-build、handler-variable、handler-variable-exists、handler-variable-names、bindingに加え、KVS get／has／list、明示的なJSON parse／serialize、path操作、iteration reporter、Structured Dataの名前付きの値の読み出し・解析・text化です。
 
 statementはHTTP response操作、handler-variable操作、Structured Dataの名前付きの値の書き込み・削除、KVS set／delete、論理record／object storage操作、binary body producer／consumer、typed `if`、bounded-loop、`json-for-each`、terminal responseを表現します。一般的なScratch control blockを受理するかどうかはschemaではなくfrontend／validatorの責務です。
+
+`concat`と`scratch-operator`の入力は、string、json-text、number、booleanに限ります。list、object、binaryは暗黙に文字列にせず、`TW2_BINDING_TYPE_MISMATCH`で止めます。`scratch-operator`の演算の一覧と、入力の数、結果の型は`src/compiler/ir-v2/operators.ts`が定めます。`html-build`のhandle（`html:1`）は1 requestの中だけで有効です。
+
+`src/scratch-operators.ts`と`src/html-builder.ts`は、使うときだけ生成物に含めます。変更したら`pnpm run runtime-sources`で埋め込みを更新します。
 
 ### Structured Dataの名前付きの値
 

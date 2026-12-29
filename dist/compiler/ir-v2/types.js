@@ -4,6 +4,8 @@ export const IR_V2_EXPRESSION_KINDS = [
     'request',
     'request-value',
     'concat',
+    'scratch-operator',
+    'html-build',
     'handler-variable',
     'handler-variable-exists',
     'handler-variable-names',

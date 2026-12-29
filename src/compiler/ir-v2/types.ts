@@ -1,3 +1,6 @@
+import type {HtmlOperation} from '../../html-builder.js';
+import type {ScratchOperatorV2} from './operators.js';
+
 export const DEPLOY_IR_V2_VERSION = 2 as const;
 
 export const IR_V2_EXPRESSION_KINDS = [
@@ -5,6 +8,8 @@ export const IR_V2_EXPRESSION_KINDS = [
   'request',
   'request-value',
   'concat',
+  'scratch-operator',
+  'html-build',
   'handler-variable',
   'handler-variable-exists',
   'handler-variable-names',
@@ -243,7 +248,7 @@ export type ExpressionIrV2 =
   | {
       kind: 'request';
       valueType: 'string';
-      source: 'method' | 'path' | 'url' | 'body-text' | 'content-type' | 'client-address';
+      source: 'method' | 'path' | 'url' | 'body-text' | 'content-type' | 'client-address' | 'request-id';
       sourceRef?: SourceRefV2;
     }
   | {
@@ -260,6 +265,16 @@ export type ExpressionIrV2 =
       right: ExpressionIrV2;
       sourceRef?: SourceRefV2;
     }
+  /** One of Scratch's own reporters, with Scratch's casts. Its inputs are scalars. */
+  | {
+      kind: 'scratch-operator';
+      valueType: 'number' | 'boolean' | 'string';
+      operator: ScratchOperatorV2;
+      inputs: ExpressionIrV2[];
+      sourceRef?: SourceRefV2;
+    }
+  /** One block of the HTML builder. It reports a handle, or the HTML for `render` and `document`. */
+  | {kind: 'html-build'; valueType: 'string'; operation: HtmlOperation; inputs: ExpressionIrV2[]; sourceRef?: SourceRefV2}
   | {
       kind: 'handler-variable';
       valueType: {kind: 'union'; members: ['number', 'string']};

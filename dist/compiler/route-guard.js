@@ -30,6 +30,16 @@ export function readRouteGuard(blocks, conditionId) {
     }
     return null;
 }
+/** Whether a condition reads the method or the path, and so looks like it is meant to choose a route. */
+export function comparesRoute(blocks, id) {
+    const block = id === null ? undefined : blocks[id];
+    if (block === undefined)
+        return false;
+    if (block.opcode === METHOD_REPORTER || block.opcode === PATH_REPORTER)
+        return true;
+    const inputs = typeof block.inputs === 'object' && block.inputs !== null ? Object.values(block.inputs) : [];
+    return inputs.some((input) => comparesRoute(blocks, blockReference(input)));
+}
 function readMethod(blocks, id) {
     const method = readEquals(blocks, id, METHOD_REPORTER);
     if (method === null)

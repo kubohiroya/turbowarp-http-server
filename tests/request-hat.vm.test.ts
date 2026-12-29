@@ -222,6 +222,97 @@ describe('the route hat in a Scratch VM and after conversion', () => {
   });
 });
 
+describe('branches, operators and HTML in a Scratch VM and after conversion', () => {
+  const id = value('pathParameter', {NAME: 'id'});
+  const grade = script(
+    'grade',
+    route('GET', '/grade/:id'),
+    branch(operator('operator_equals', {OPERAND1: id, OPERAND2: 'ABSENT'}), [respondWithValue('absent')], [
+      branch(operator('operator_gt', {OPERAND1: id, OPERAND2: '79'}), [respondWithValue('pass')], [respondWithValue('fail')])
+    ])
+  );
+  const status = script(
+    'status',
+    route('GET', '/status/:id'),
+    branch(operator('operator_contains', {STRING1: id, STRING2: 'x'}), [setStatus('400')]),
+    respondWithValue('done')
+  );
+  const early = script(
+    'early',
+    route('GET', '/early/:id'),
+    branch(operator('operator_lt', {OPERAND1: id, OPERAND2: '0'}), [respondWithValue('negative'), stopThisScript()]),
+    respondWithValue(operator('operator_join', {STRING1: 'next:', STRING2: operator('operator_add', {NUM1: id, NUM2: '1'})}))
+  );
+  const page = script(
+    'page',
+    route('GET', '/page/:id'),
+    respondWithValue(value('renderHtmlDocument', {
+      TITLE: id,
+      BODY: value('htmlAppendChild', {
+        PARENT: value('htmlSetAttribute', {
+          NODE: value('htmlSetAttribute', {NODE: value('newHtmlElement', {TAG: 'a'}), NAME: 'title', VALUE: id}),
+          NAME: 'href',
+          VALUE: id
+        }),
+        CHILD: value('htmlText', {TEXT: id})
+      })
+    }))
+  );
+  const markup = '<script>alert("1")</script>';
+
+  it.each([
+    ['/grade/80', 200, 'pass'],
+    ['/grade/9', 200, 'fail'],
+    ['/grade/absent', 200, 'absent'],
+    ['/status/x', 400, 'done'],
+    ['/status/y', 200, 'done'],
+    ['/early/-1', 200, 'negative'],
+    ['/early/41', 200, 'next:42'],
+    ['/early/word', 200, 'next:1'],
+    [`/page/${encodeURIComponent('javascript:alert(1)')}`, 200, '<a title="javascript:alert(1)">javascript:alert(1)</a>'],
+    [`/page/${encodeURIComponent(markup)}`, 200, '&lt;script&gt;alert(&quot;1&quot;)&lt;/script&gt;</a>']
+  ])('answers %s with %i and %s', async (path, code, text) => {
+    const [local, converted] = await answerTwice([grade, status, early, page], 'GET', path);
+    expect(converted).toEqual(local);
+    expect(local[0]).toBe(code);
+    expect(local[1]).toContain(text);
+    expect(local[1]).not.toContain('<script');
+  });
+
+  it('gives each request its own number, the same one however often it is read', async () => {
+    const number = value('currentRequestId', {});
+    const compiled = compileTurboWarpProjectV2(await load([
+      script('a', route('GET', '/a'), respondWithValue(operator('operator_join', {STRING1: number, STRING2: operator('operator_join', {STRING1: ' ', STRING2: number})})))
+    ]));
+    const core = await loadGeneratedCore(compiled.ir);
+    const read = async (): Promise<string[]> => (await core.request({method: 'GET', url: 'http://127.0.0.1/a'})).bodyText.split(' ');
+    const [[first, again], [second]] = [await read(), await read()];
+    expect(first).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(again).toBe(first);
+    expect(second).not.toBe(first);
+  });
+
+  const answer = respondWithValue('x');
+  const yes = operator('operator_equals', {OPERAND1: id, OPERAND2: '1'});
+  it.each([
+    ['a branch without an answer', [branch(yes, [answer])], 'TW2_MISSING_RESPONSE'],
+    ['"stop" before an answer', [branch(yes, [stopThisScript()]), answer], 'TW2_MISSING_RESPONSE'],
+    ['a block after an answered branch', [branch(yes, [answer]), answer], 'TW2_RESPONSE_NOT_LAST'],
+    ['a block after an answer', [branch(yes, [answer, setStatus('400')], [answer])], 'TW2_RESPONSE_NOT_LAST']
+  ])('stops at %s', async (_name, parts, code) => {
+    const compiled = compileTurboWarpProjectV2(await load([script('a', route('GET', '/a/:id'), ...parts)]));
+    expect(compiled.diagnostics.map((item) => item.code)).toEqual([code]);
+  });
+
+  it('warns that the clock is that of the server', async () => {
+    const compiled = compileTurboWarpProjectV2(await load([
+      script('a', route('GET', '/a'), respondWithValue({opcode: 'sensing_current', inputs: {}, fields: {CURRENTMENU: ['HOUR', null]}}))
+    ]));
+    expect(compiled.diagnostics).toEqual([]);
+    expect(compiled.warnings.map(({code}) => code)).toContain('TW2_SERVER_TIME_ZONE');
+  });
+});
+
 /** The status and text from the project running in the VM, and from the application generated from it. */
 async function answerTwice(
   scripts: Array<{name: string; blocks: Blocks}>,
@@ -331,6 +422,61 @@ function respondWithParameter(name: string): Part {
     [id]: block(`${EXTENSION}_respondWithText`, {BODY: [3, `${id}.parameter`, [10, '']]}),
     [`${id}.parameter`]: {...block(`${EXTENSION}_pathParameter`, {NAME: [1, [10, name]]}), parent: id}
   });
+}
+
+/** A reporter, or the text typed into the slot. */
+type Value = string | {opcode: string; inputs: Record<string, Value>; fields?: Block};
+
+function operator(opcode: string, inputs: Record<string, Value>): Value {
+  return {opcode, inputs};
+}
+
+function value(name: string, inputs: Record<string, Value>): Value {
+  return {opcode: `${EXTENSION}_${name}`, inputs};
+}
+
+/** Adds the reporters in the slots of a block, and returns its inputs. */
+function slots(blocks: Blocks, owner: string, values: Record<string, Value>): Block {
+  return Object.fromEntries(
+    Object.entries(values).map(([name, item]) => {
+      if (typeof item === 'string') return [name, [1, [10, item]]];
+      const id = `${owner}.${name}`;
+      blocks[id] = {...block(item.opcode, slots(blocks, id, item.inputs), item.fields), parent: owner};
+      return [name, name === 'CONDITION' ? [2, id] : [3, id, [10, '']]];
+    })
+  );
+}
+
+function command(opcode: string, values: Record<string, Value>, fields: Block = {}): Part {
+  return (id) => {
+    const blocks: Blocks = {};
+    blocks[id] = block(opcode, slots(blocks, id, values), fields);
+    return blocks;
+  };
+}
+
+function respondWithValue(body: Value): Part {
+  return command(`${EXTENSION}_respondWithText`, {BODY: body});
+}
+
+function setStatus(status: string): Part {
+  return command(`${EXTENSION}_setHttpStatus`, {STATUS: status});
+}
+
+function stopThisScript(): Part {
+  return command('control_stop', {}, {STOP_OPTION: ['this script', null]});
+}
+
+function branch(condition: Value, then: Part[], otherwise?: Part[]): Part {
+  return (id) => {
+    const blocks: Blocks = {};
+    blocks[id] = block(otherwise ? 'control_if_else' : 'control_if', {
+      ...slots(blocks, id, {CONDITION: condition}),
+      SUBSTACK: [2, `${id}.then.0`],
+      ...(otherwise ? {SUBSTACK2: [2, `${id}.else.0`]} : {})
+    });
+    return {...blocks, ...stack(`${id}.then`, then, id), ...(otherwise ? stack(`${id}.else`, otherwise, id) : {})};
+  };
 }
 
 function whenFlagClicked(): Part {

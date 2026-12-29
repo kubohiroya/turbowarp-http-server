@@ -5,6 +5,7 @@ import {
   STRUCTURED_SCHEMA_PROPERTY_TYPES,
   STRUCTURED_SCHEMA_VERSION_PATTERN
 } from '../structured-data/schema.js';
+import {usesKind} from './requirements.js';
 import {
   STRUCTURED_SCHEMA_PACKAGE,
   STRUCTURED_YAML_PACKAGE,
@@ -12,6 +13,7 @@ import {
   structuredPackages,
   type StructuredPackages
 } from './structured-packages.js';
+import {HTML_BUILDER_SOURCE, SCRATCH_OPERATORS_SOURCE} from './runtime-sources.js';
 import type {GeneratedCore} from './types.js';
 
 export function generateHonoCore(ir: DeployIrV2): GeneratedCore {
@@ -21,6 +23,23 @@ export function generateHonoCore(ir: DeployIrV2): GeneratedCore {
     files: {'src/core.generated.ts': coreSource(ir, packages)},
     dependencies: structuredDependencies(packages)
   };
+}
+
+const UNUSED_SCRATCH_OPERATORS = `function scratchOperator(_operator: string, _inputs: readonly unknown[]): unknown {
+  throw runtimeError('IR_OPERATION_UNSUPPORTED');
+}
+`;
+
+const UNUSED_HTML_BUILDER = `class HtmlBuilder {
+  apply(_operation: string, _inputs: readonly string[]): string {
+    throw runtimeError('IR_OPERATION_UNSUPPORTED');
+  }
+}
+`;
+
+/** A source file of this package, as part of the generated module. */
+function embedded(source: string): string {
+  return source.replace(/^export /gmu, '');
 }
 
 function packageImports({yaml, schema}: StructuredPackages): string {
@@ -106,6 +125,9 @@ async function executeRoute(route: (typeof ir.routes)[number], c: any, services:
   let schemaDraft: SchemaDraft | undefined;
   const iterations = new Map<string, {key: string; index: number; value: unknown}>();
   let bodyText: string | undefined;
+  let requestId: string | undefined;
+  // Handles of one request never reach the nodes of another.
+  const html = new HtmlBuilder();
   try {
     if (route.auth === 'required') {
       if (ir.auth.kind !== 'jwt' || services.authenticate === undefined) throw runtimeError('IR_CAPABILITY_UNAVAILABLE');
@@ -298,6 +320,16 @@ async function executeRoute(route: (typeof ir.routes)[number], c: any, services:
     if (value.kind === 'literal') return value.value;
     if (value.kind === 'binding') return bindings.get(value.binding);
     if (value.kind === 'concat') return asText(await expression(value.left)) + asText(await expression(value.right));
+    if (value.kind === 'scratch-operator') {
+      const inputs: unknown[] = [];
+      for (const input of value.inputs) inputs.push(await expression(input));
+      return scratchOperator(value.operator, inputs);
+    }
+    if (value.kind === 'html-build') {
+      const inputs: string[] = [];
+      for (const input of value.inputs) inputs.push(asText(await expression(input)));
+      return html.apply(value.operation, inputs);
+    }
     if (value.kind === 'handler-variable') return handlerVariables.get(asText(await expression(value.name))) ?? '';
     if (value.kind === 'handler-variable-exists') return handlerVariables.has(asText(await expression(value.name)));
     if (value.kind === 'handler-variable-names') return [...handlerVariables.keys()].join(',');
@@ -315,6 +347,7 @@ async function executeRoute(route: (typeof ir.routes)[number], c: any, services:
       if (value.source === 'url') return c.req.url;
       if (value.source === 'body-text') return (bodyText ??= await c.req.text());
       if (value.source === 'content-type') return c.req.header('content-type') ?? '';
+      if (value.source === 'request-id') return (requestId ??= crypto.randomUUID());
       return services.clientAddress?.(c) ?? '';
     }
     if (value.kind === 'json-text-coerce') return asText(await expression(value.input));
@@ -506,7 +539,10 @@ const KNOWN_RUNTIME_STATUS: Readonly<Record<string, number>> = {
   BINARY_BODY_CONSUMED: 500,
   BINARY_STORAGE_FAILURE: 502
 };
-function asText(value: unknown): string {return typeof value === 'string' ? value : JSON.stringify(value)}
+function asText(value: unknown): string {
+  // Not JSON: Infinity has a name in Scratch, but none in JSON.
+  return typeof value === 'string' ? value : typeof value === 'number' ? String(value) : JSON.stringify(value);
+}
 function scratchNumber(value: unknown): number {
   const number = Number(value);
   return Number.isNaN(number) ? 0 : number;
@@ -785,5 +821,5 @@ function response(format: 'text' | 'html' | 'json', valueType: unknown, value: u
   }
   return new Response(body, {status, headers});
 }
-`;
+${usesKind(ir, 'scratch-operator') ? embedded(SCRATCH_OPERATORS_SOURCE) : UNUSED_SCRATCH_OPERATORS}${usesKind(ir, 'html-build') ? embedded(HTML_BUILDER_SOURCE) : UNUSED_HTML_BUILDER}`;
 }

@@ -1037,6 +1037,162 @@ function validateHeaderValue(value) {
 function firstValue(values) {
 	return values?.[0] ?? "";
 }
+//#endregion
+//#region src/html-builder.ts
+var HTML_TAGS = /* @__PURE__ */ new Set([
+	"a",
+	"article",
+	"body",
+	"button",
+	"code",
+	"dd",
+	"div",
+	"dl",
+	"dt",
+	"em",
+	"footer",
+	"form",
+	"h1",
+	"h2",
+	"h3",
+	"h4",
+	"h5",
+	"h6",
+	"header",
+	"img",
+	"input",
+	"label",
+	"li",
+	"main",
+	"ol",
+	"p",
+	"pre",
+	"section",
+	"span",
+	"strong",
+	"table",
+	"tbody",
+	"td",
+	"textarea",
+	"th",
+	"thead",
+	"tr",
+	"ul"
+]);
+var VOID_HTML_TAGS = /* @__PURE__ */ new Set(["img", "input"]);
+var HTML_ATTRIBUTE = /^[a-zA-Z_:][a-zA-Z0-9:_.-]*$/;
+var URL_ATTRIBUTES = /* @__PURE__ */ new Set([
+	"action",
+	"cite",
+	"formaction",
+	"href",
+	"poster",
+	"src",
+	"xlink:href"
+]);
+var URL_LIST_ATTRIBUTES = /* @__PURE__ */ new Set(["srcset"]);
+var SAFE_URL_SCHEMES = /* @__PURE__ */ new Set([
+	"http",
+	"https",
+	"mailto",
+	"tel"
+]);
+/** Blocks pass a node on by its handle, such as `html:1`. */
+var HtmlBuilder = class {
+	constructor() {
+		this.nodes = /* @__PURE__ */ new Map();
+		this.nextId = 1;
+	}
+	apply(operation, inputs) {
+		const [first = "", second = "", third = ""] = inputs;
+		if (operation === "element") return this.element(first);
+		if (operation === "text") return this.text(first);
+		if (operation === "attribute") return this.setAttribute(first, second, third);
+		if (operation === "append") return this.append(first, second);
+		if (operation === "render") return this.render(first);
+		return this.document(first, second);
+	}
+	element(name) {
+		const tag = name.trim().toLowerCase();
+		return this.add({
+			kind: "element",
+			tag: HTML_TAGS.has(tag) ? tag : "div",
+			attributes: /* @__PURE__ */ new Map(),
+			children: []
+		});
+	}
+	text(text) {
+		return this.add({
+			kind: "text",
+			text
+		});
+	}
+	setAttribute(handle, rawName, value) {
+		const target = this.elementHandle(handle);
+		const node = this.nodes.get(target);
+		const name = rawName.trim();
+		const normalizedName = name.toLowerCase();
+		if (node?.kind === "element" && HTML_ATTRIBUTE.test(name) && !normalizedName.startsWith("on") && isSafeAttributeValue(normalizedName, value)) node.attributes.set(name, value);
+		return target;
+	}
+	append(parentHandle, child) {
+		const target = this.elementHandle(parentHandle);
+		const parent = this.nodes.get(target);
+		if (parent?.kind === "element" && this.nodes.has(child) && target !== child && !this.hasDescendant(child, target, /* @__PURE__ */ new Set())) parent.children.push(child);
+		return target;
+	}
+	render(handle) {
+		const node = this.nodes.get(handle);
+		if (!node) return "";
+		if (node.kind === "text") return escapeHtml(node.text);
+		const attributes = [...node.attributes].map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join("");
+		if (VOID_HTML_TAGS.has(node.tag)) return `<${node.tag}${attributes}>`;
+		return `<${node.tag}${attributes}>${node.children.map((child) => this.render(child)).join("")}</${node.tag}>`;
+	}
+	document(title, body) {
+		return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head><body>${this.render(body)}</body></html>`;
+	}
+	add(node) {
+		const handle = `html:${this.nextId}`;
+		this.nextId += 1;
+		this.nodes.set(handle, node);
+		return handle;
+	}
+	/** Something that is not an element becomes a new one, so that a chain of blocks goes on. */
+	elementHandle(handle) {
+		return this.nodes.get(handle)?.kind === "element" ? handle : this.element("div");
+	}
+	hasDescendant(handle, target, visited) {
+		if (visited.has(handle)) return false;
+		visited.add(handle);
+		const node = this.nodes.get(handle);
+		if (node?.kind !== "element") return false;
+		return node.children.some((child) => child === target || this.hasDescendant(child, target, visited));
+	}
+};
+function isSafeAttributeValue(name, value) {
+	if (URL_LIST_ATTRIBUTES.has(name)) return value.split(",").every((candidate) => isSafeUrl(candidate.trim().split(/\s+/, 1)[0] ?? ""));
+	return !URL_ATTRIBUTES.has(name) || isSafeUrl(value);
+}
+function isSafeUrl(value) {
+	const compact = [...value].filter((character) => !isControlOrSpace(character)).join("");
+	const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(compact)?.[1]?.toLowerCase();
+	return scheme === void 0 || SAFE_URL_SCHEMES.has(scheme);
+}
+function isControlOrSpace(character) {
+	const code = character.charCodeAt(0);
+	return code <= 31 || code === 127 || /\s/.test(character);
+}
+function escapeHtml(value) {
+	const entities = {
+		"&": "&amp;",
+		"<": "&lt;",
+		">": "&gt;",
+		"\"": "&quot;",
+		"'": "&#39;"
+	};
+	return value.replace(/[&<>"']/g, (character) => entities[character] ?? character);
+}
 var ROUTE_METHODS = [
 	"GET",
 	"POST",
@@ -1131,48 +1287,6 @@ function decode(value, decoder) {
 //#region src/extension.ts
 var blockDefinitions = block_definitions_default.blocks;
 var DEFAULT_SERVER_URL = "ws://127.0.0.1:8787/ws";
-var ALLOWED_HTML_TAGS = /* @__PURE__ */ new Set([
-	"a",
-	"article",
-	"body",
-	"button",
-	"code",
-	"dd",
-	"div",
-	"dl",
-	"dt",
-	"em",
-	"footer",
-	"form",
-	"h1",
-	"h2",
-	"h3",
-	"h4",
-	"h5",
-	"h6",
-	"header",
-	"img",
-	"input",
-	"label",
-	"li",
-	"main",
-	"ol",
-	"p",
-	"pre",
-	"section",
-	"span",
-	"strong",
-	"table",
-	"tbody",
-	"td",
-	"textarea",
-	"th",
-	"thead",
-	"tr",
-	"ul"
-]);
-var VOID_HTML_TAGS = /* @__PURE__ */ new Set(["img", "input"]);
-var VALID_ATTRIBUTE = /^[a-zA-Z_:][a-zA-Z0-9:_.-]*$/;
 var VALID_MARKDOWN_LANGUAGE = /^[a-zA-Z0-9_+.-]*$/;
 var HTTP_REQUEST_HAT = "whenHttpRequestReceived";
 var HTTP_ROUTE_HAT_OPCODE = `${extensionConfig.id}_whenHttpRouteRequested`;
@@ -1182,22 +1296,6 @@ var THREAD_DONE = 4;
 var HANDLER_CHECK_INTERVAL_MS = 10;
 /** Used when the bridge server is too old to say how long it waits. */
 var DEFAULT_REQUEST_TIMEOUT_MS = 5e3;
-var URL_ATTRIBUTES = /* @__PURE__ */ new Set([
-	"action",
-	"cite",
-	"formaction",
-	"href",
-	"poster",
-	"src",
-	"xlink:href"
-]);
-var URL_LIST_ATTRIBUTES = /* @__PURE__ */ new Set(["srcset"]);
-var SAFE_URL_SCHEMES = /* @__PURE__ */ new Set([
-	"http",
-	"https",
-	"mailto",
-	"tel"
-]);
 var NAMED_BODY_KINDS = /* @__PURE__ */ new Set([
 	"structured",
 	"document",
@@ -1221,7 +1319,7 @@ var TurboWarpHttpServerExtension = class {
 		this.nextHandleId = 1;
 		this.httpLogs = [];
 		this.markdownBuilders = /* @__PURE__ */ new Map();
-		this.htmlNodes = /* @__PURE__ */ new Map();
+		this.html = new HtmlBuilder();
 		this.requestContexts = /* @__PURE__ */ new Map();
 		this.currentRequestContextId = "";
 		this.waitingRequestIds = [];
@@ -1527,7 +1625,7 @@ var TurboWarpHttpServerExtension = class {
 		return this.renderLogViewer(this.parseLogArray(Scratch.Cast.toString(args.LOGS)));
 	}
 	newMarkdownDocument() {
-		const handle = this.nextHandle("md");
+		const handle = this.nextHandle();
 		this.markdownBuilders.set(handle, []);
 		return handle;
 	}
@@ -1559,45 +1657,22 @@ var TurboWarpHttpServerExtension = class {
 		return this.markdownBuilders.get(Scratch.Cast.toString(args.DOC))?.join("\n\n") ?? "";
 	}
 	newHtmlElement(args) {
-		const tag = normalizeHtmlTag(Scratch.Cast.toString(args.TAG));
-		const handle = this.nextHandle("html");
-		this.htmlNodes.set(handle, {
-			kind: "element",
-			tag,
-			attributes: {},
-			children: []
-		});
-		return handle;
+		return this.html.element(Scratch.Cast.toString(args.TAG));
 	}
 	htmlText(args) {
-		const handle = this.nextHandle("html");
-		this.htmlNodes.set(handle, {
-			kind: "text",
-			text: Scratch.Cast.toString(args.TEXT)
-		});
-		return handle;
+		return this.html.text(Scratch.Cast.toString(args.TEXT));
 	}
 	htmlSetAttribute(args) {
-		const handle = this.ensureHtmlElementHandle(args.NODE);
-		const node = this.htmlNodes.get(handle);
-		const name = Scratch.Cast.toString(args.NAME).trim();
-		const normalizedName = name.toLowerCase();
-		const value = Scratch.Cast.toString(args.VALUE);
-		if (node?.kind === "element" && VALID_ATTRIBUTE.test(name) && !normalizedName.startsWith("on") && isSafeAttributeValue(normalizedName, value)) node.attributes[name] = value;
-		return handle;
+		return this.html.setAttribute(Scratch.Cast.toString(args.NODE), Scratch.Cast.toString(args.NAME), Scratch.Cast.toString(args.VALUE));
 	}
 	htmlAppendChild(args) {
-		const parentHandle = this.ensureHtmlElementHandle(args.PARENT);
-		const childHandle = Scratch.Cast.toString(args.CHILD);
-		const parent = this.htmlNodes.get(parentHandle);
-		if (parent?.kind === "element" && this.htmlNodes.has(childHandle) && parentHandle !== childHandle && !this.hasHtmlDescendant(childHandle, parentHandle, /* @__PURE__ */ new Set())) parent.children.push(childHandle);
-		return parentHandle;
+		return this.html.append(Scratch.Cast.toString(args.PARENT), Scratch.Cast.toString(args.CHILD));
 	}
 	renderHtml(args) {
-		return this.renderHtmlNode(Scratch.Cast.toString(args.NODE), /* @__PURE__ */ new Set());
+		return this.html.render(Scratch.Cast.toString(args.NODE));
 	}
 	renderHtmlDocument(args) {
-		return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(Scratch.Cast.toString(args.TITLE))}</title></head><body>${this.renderHtmlNode(Scratch.Cast.toString(args.BODY), /* @__PURE__ */ new Set())}</body></html>`;
+		return this.html.document(Scratch.Cast.toString(args.TITLE), Scratch.Cast.toString(args.BODY));
 	}
 	stringifyMessage(message) {
 		if (typeof message === "string") return message;
@@ -1803,35 +1878,8 @@ function escapeHtml(value){return value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<'
 		if (this.markdownBuilders.has(handle)) return handle;
 		return this.newMarkdownDocument();
 	}
-	ensureHtmlElementHandle(value) {
-		const handle = Scratch.Cast.toString(value);
-		if (this.htmlNodes.get(handle)?.kind === "element") return handle;
-		return this.newHtmlElement({ TAG: "div" });
-	}
-	renderHtmlNode(handle, visiting) {
-		if (visiting.has(handle)) return "";
-		const node = this.htmlNodes.get(handle);
-		if (!node) return "";
-		if (node.kind === "text") return escapeHtml(node.text);
-		visiting.add(handle);
-		const attributes = Object.entries(node.attributes).map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join("");
-		if (VOID_HTML_TAGS.has(node.tag)) {
-			visiting.delete(handle);
-			return `<${node.tag}${attributes}>`;
-		}
-		const children = node.children.map((child) => this.renderHtmlNode(child, visiting)).join("");
-		visiting.delete(handle);
-		return `<${node.tag}${attributes}>${children}</${node.tag}>`;
-	}
-	hasHtmlDescendant(handle, targetHandle, visited) {
-		if (visited.has(handle)) return false;
-		visited.add(handle);
-		const node = this.htmlNodes.get(handle);
-		if (node?.kind !== "element") return false;
-		return node.children.some((child) => child === targetHandle || this.hasHtmlDescendant(child, targetHandle, visited));
-	}
-	nextHandle(prefix) {
-		const handle = `${prefix}:${this.nextHandleId}`;
+	nextHandle() {
+		const handle = `md:${this.nextHandleId}`;
 		this.nextHandleId += 1;
 		return handle;
 	}
@@ -1916,43 +1964,6 @@ function escapeMarkdownLine(value) {
 }
 function escapeMarkdownParagraph(value) {
 	return value.replace(/\\/g, "\\\\").replace(/([`*_#[\]])/g, "\\$1");
-}
-function normalizeHtmlTag(value) {
-	const tag = value.trim().toLowerCase();
-	return ALLOWED_HTML_TAGS.has(tag) ? tag : "div";
-}
-function isSafeAttributeValue(name, value) {
-	if (URL_LIST_ATTRIBUTES.has(name)) return isSafeUrlList(value);
-	if (URL_ATTRIBUTES.has(name)) return isSafeUrl(value);
-	return true;
-}
-function isSafeUrlList(value) {
-	return value.split(",").map((candidate) => candidate.trim().split(/\s+/, 1)[0] ?? "").every((url) => isSafeUrl(url));
-}
-function isSafeUrl(value) {
-	const trimmed = value.trim();
-	if (!trimmed) return true;
-	const normalized = stripUrlSchemeSeparators(trimmed);
-	const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(normalized)?.[1]?.toLowerCase();
-	return scheme === void 0 || SAFE_URL_SCHEMES.has(scheme);
-}
-function stripUrlSchemeSeparators(value) {
-	let result = "";
-	for (const character of value) {
-		const code = character.charCodeAt(0);
-		if (code <= 31 || code === 127 || /\s/.test(character)) continue;
-		result += character;
-	}
-	return result;
-}
-function escapeHtml(value) {
-	return value.replace(/[&<>"']/g, (character) => {
-		if (character === "&") return "&amp;";
-		if (character === "<") return "&lt;";
-		if (character === ">") return "&gt;";
-		if (character === "\"") return "&quot;";
-		return "&#39;";
-	});
 }
 //#endregion
 //#region src/index.ts

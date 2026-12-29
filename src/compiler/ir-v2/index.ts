@@ -6,4 +6,5 @@ export {
   type DeployIrV2ParseErrorCode
 } from './parse.js';
 export {parseJsonWithoutDuplicateKeys} from './strict-json.js';
+export * from './operators.js';
 export * from './types.js';

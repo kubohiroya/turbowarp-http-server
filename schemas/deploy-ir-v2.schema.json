@@ -227,7 +227,7 @@
           "properties": {
             "kind": {"const": "request"},
             "valueType": {"const": "string"},
-            "source": {"enum": ["method", "path", "url", "body-text", "content-type", "client-address"]},
+            "source": {"enum": ["method", "path", "url", "body-text", "content-type", "client-address", "request-id"]},
             "sourceRef": {"$ref": "#/$defs/sourceRef"}
           }
         },
@@ -240,6 +240,30 @@
             "valueType": {"const": "string"},
             "source": {"enum": ["query", "path-param", "header"]},
             "name": {"type": "string", "minLength": 1},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "operation", "inputs"],
+          "properties": {
+            "kind": {"const": "html-build"},
+            "valueType": {"const": "string"},
+            "operation": {"enum": ["element", "text", "attribute", "append", "render", "document"]},
+            "inputs": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"$ref": "#/$defs/expression"}},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "operator", "inputs"],
+          "properties": {
+            "kind": {"const": "scratch-operator"},
+            "valueType": {"enum": ["number", "boolean", "string"]},
+            "operator": {"enum": ["add", "subtract", "multiply", "divide", "mod", "round", "random", "less", "equal", "greater", "and", "or", "not", "to-boolean", "letter-of", "text-length", "text-contains", "abs", "floor", "ceiling", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "exp", "power-of-10", "days-since-2000", "current-year", "current-month", "current-date", "current-dayofweek", "current-hour", "current-minute", "current-second"]},
+            "inputs": {"type": "array", "maxItems": 2, "items": {"$ref": "#/$defs/expression"}},
             "sourceRef": {"$ref": "#/$defs/sourceRef"}
           }
         },

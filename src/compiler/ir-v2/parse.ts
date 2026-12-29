@@ -1,3 +1,4 @@
+import {HTML_OPERATIONS_V2, isHtmlOperationV2, isScratchOperatorV2, SCRATCH_OPERATORS_V2} from './operators.js';
 import {parseJsonWithoutDuplicateKeys} from './strict-json.js';
 import {isNamedDataNamespace} from '../../named-data-namespace.js';
 import {
@@ -532,7 +533,7 @@ function parseExpression(value: unknown, location: string): ExpressionIrV2 {
     exactKeys(expression, ['kind', 'valueType', 'source', 'sourceRef'], location);
     if (expression.valueType !== 'string') throw new Error(`${location}.valueType must be string.`);
     const source = expression.source;
-    if (!['method', 'path', 'url', 'body-text', 'content-type', 'client-address'].includes(String(source))) {
+    if (!['method', 'path', 'url', 'body-text', 'content-type', 'client-address', 'request-id'].includes(String(source))) {
       throw new Error(`${location}.source is unsupported.`);
     }
     return optional(
@@ -564,6 +565,32 @@ function parseExpression(value: unknown, location: string): ExpressionIrV2 {
         left: parseExpression(expression.left, `${location}.left`),
         right: parseExpression(expression.right, `${location}.right`)
       },
+      'sourceRef',
+      sourceRef
+    );
+  }
+  if (kind === 'scratch-operator') {
+    exactKeys(expression, ['kind', 'valueType', 'operator', 'inputs', 'sourceRef'], location);
+    const {operator, inputs} = expression;
+    if (!isScratchOperatorV2(operator)) throw new Error(`${location}.operator is unsupported.`);
+    const {inputs: count, valueType} = SCRATCH_OPERATORS_V2[operator];
+    if (expression.valueType !== valueType) throw new Error(`${location}.valueType must be ${valueType}.`);
+    if (!Array.isArray(inputs) || inputs.length !== count) throw new Error(`${location}.inputs must have ${count} items.`);
+    return optional(
+      {kind, valueType, operator, inputs: inputs.map((input, index) => parseExpression(input, `${location}.inputs[${index}]`))},
+      'sourceRef',
+      sourceRef
+    );
+  }
+  if (kind === 'html-build') {
+    exactKeys(expression, ['kind', 'valueType', 'operation', 'inputs', 'sourceRef'], location);
+    const {operation, inputs} = expression;
+    if (!isHtmlOperationV2(operation)) throw new Error(`${location}.operation is unsupported.`);
+    if (expression.valueType !== 'string') throw new Error(`${location}.valueType must be string.`);
+    const count = HTML_OPERATIONS_V2[operation];
+    if (!Array.isArray(inputs) || inputs.length !== count) throw new Error(`${location}.inputs must have ${count} items.`);
+    return optional(
+      {kind, valueType: 'string', operation, inputs: inputs.map((input, index) => parseExpression(input, `${location}.inputs[${index}]`))},
       'sourceRef',
       sourceRef
     );

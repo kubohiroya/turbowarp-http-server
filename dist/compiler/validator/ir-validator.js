@@ -254,9 +254,11 @@ function validateExpression(expression, bindings, context) {
     if (expression.kind === 'concat') {
         const left = validateExpression(expression.left, bindings, context);
         const right = validateExpression(expression.right, bindings, context);
-        if (!sameValueType(left, 'string') || !sameValueType(right, 'string')) {
-            report(context, 'TW2_BINDING_TYPE_MISMATCH', 'concat operands must both have string type.', 'IR v2 does not apply implicit JSON or binary coercion.', 'Serialize or convert each operand explicitly.', expression.sourceRef);
-        }
+        requireScalarOperands([left, right], context, expression.sourceRef);
+    }
+    if (expression.kind === 'scratch-operator' || expression.kind === 'html-build') {
+        const types = expression.inputs.map((input) => validateExpression(input, bindings, context));
+        requireScalarOperands(types, context, expression.sourceRef);
     }
     if (expression.kind === 'handler-variable' || expression.kind === 'handler-variable-exists') {
         requireScratchScalar(validateExpression(expression.name, bindings, context), context, expression.sourceRef, 'Handler variable names');
@@ -384,12 +386,19 @@ function requireCapability(capability, context, sourceRef) {
         return;
     report(context, 'TW2_CAPABILITY_MISSING', `IR operation requires undeclared capability ${key}.`, 'Target-neutral capability requirements must be complete before adapter selection.', 'Add the logical capability to IR.capabilities.', sourceRef);
 }
-function requireScratchScalar(type, context, sourceRef, subject) {
-    // json-text is a string at runtime, so it is Scratch text wherever a scalar is cast to a string.
-    const members = valueTypeMembers(type);
-    if (members.every((member) => member === 'string' || member === 'json-text' || member === 'number' || member === 'boolean')) {
+/** Scratch casts a number or a boolean to text by itself, but a list or a file has no text of its own. */
+function requireScalarOperands(types, context, sourceRef) {
+    if (types.every(isScratchScalar))
         return;
-    }
+    report(context, 'TW2_BINDING_TYPE_MISMATCH', 'Operands must be text, numbers or booleans.', 'IR v2 does not apply implicit JSON or binary coercion.', 'Serialize or convert each operand explicitly.', sourceRef);
+}
+/** json-text is a string at runtime, so it is Scratch text wherever a scalar is cast to a string. */
+function isScratchScalar(type) {
+    return valueTypeMembers(type).every((member) => member === 'string' || member === 'json-text' || member === 'number' || member === 'boolean');
+}
+function requireScratchScalar(type, context, sourceRef, subject) {
+    if (isScratchScalar(type))
+        return;
     report(context, 'TW2_HANDLER_VARIABLE_TYPE', `${subject} must use a Scratch-compatible scalar value.`, 'JSON, binary-ref, and resource state belong in typed lexical bindings.', 'Convert to a scalar or use a compiler-generated typed binding.', sourceRef);
 }
 function requireValueType(actual, expected, context, sourceRef, subject) {
@@ -462,6 +471,8 @@ function statementWork(statement, limit) {
     return work;
 }
 function expressionWork(expression, limit) {
+    if (expression.kind === 'scratch-operator' || expression.kind === 'html-build')
+        return inputsWork(expression.inputs, 1, limit);
     if (expression.kind === 'concat') {
         return saturatedAdd(saturatedAdd(1, expressionWork(expression.left, limit), limit), expressionWork(expression.right, limit), limit);
     }
