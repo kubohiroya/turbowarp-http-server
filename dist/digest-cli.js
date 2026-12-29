@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { stdin as input, stdout as output } from 'node:process';
 import { deleteHtdigestUser, readHtdigestFile, setHtdigestPassword, updateHtdigestPassword, validateField, writeHtdigestFile } from './auth/digest-file.js';
 try {
