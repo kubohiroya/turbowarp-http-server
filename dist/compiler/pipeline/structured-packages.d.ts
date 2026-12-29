@@ -5,11 +5,11 @@ import type { DeployIrV2 } from '../ir-v2/types.js';
  */
 export declare const STRUCTURED_YAML_PACKAGE: {
     readonly name: "@kubohiroya/turbowarp-yaml-json";
-    readonly range: "^0.13.0";
+    readonly range: "^0.14.0";
 };
 export declare const STRUCTURED_SCHEMA_PACKAGE: {
     readonly name: "@kubohiroya/turbowarp-named-functions";
-    readonly range: "^0.23.0";
+    readonly range: "^0.24.2";
 };
 export interface StructuredPackages {
     yaml: boolean;
