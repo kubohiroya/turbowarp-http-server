@@ -10,6 +10,7 @@ import {
   type SourceRefV2,
   type StatementIrV2
 } from './ir-v2/types.js';
+import {compareHttpRoutes, httpRouteKey, parseHttpRoute, type HttpRoute} from '../http-routes.js';
 import type {CompilerOpcodeRegistry, CompilerOpcodeRegistryEntry} from './manifest/types.js';
 import {readRouteGuard} from './route-guard.js';
 import {isKvsEntry, KvsLoweringContext} from './kvs/lowering.js';
@@ -22,6 +23,7 @@ export const DEFAULT_APPLICATION_NAME = 'turbowarp-worker';
 
 const PREFIX = `${extensionConfig.id}_`;
 const HAT_OPCODE = `${PREFIX}whenHttpRequestReceived`;
+const ROUTE_HAT_OPCODE = `${PREFIX}whenHttpRouteRequested`;
 const NAMED_RESPONSE_OPCODE = `${PREFIX}respondWithNamedBody`;
 
 interface ScratchProject {
@@ -57,6 +59,8 @@ interface FrontendContext {
 export interface CompileTurboWarpProjectV2Result {
   ir: DeployIrV2;
   diagnostics: CompilerDiagnosticV2[];
+  /** What the author should know about a project that compiles. */
+  warnings: CompilerDiagnosticV2[];
 }
 
 /** Compiles the locked server-executable TurboWarp subset directly into typed IR v2. */
@@ -65,13 +69,15 @@ export function compileTurboWarpProjectV2(
   registry?: CompilerOpcodeRegistry
 ): CompileTurboWarpProjectV2Result {
   const subsetDiagnostics = validateTurboWarpServerSubset(value, registry).map(toCompilerDiagnostic);
-  if (subsetDiagnostics.length > 0) return {ir: emptyIr(), diagnostics: subsetDiagnostics};
+  if (subsetDiagnostics.length > 0) return {ir: emptyIr(), diagnostics: subsetDiagnostics, warnings: []};
 
   const project = object(value) as ScratchProject;
   if (!Array.isArray(project.targets)) throw new Error('TurboWarp project.targets must be an array.');
   const diagnostics: CompilerDiagnosticV2[] = [];
+  const warnings: CompilerDiagnosticV2[] = [];
   const capabilities: CapabilityRequirementV2[] = [];
   const routes: RouteIrV2[] = [];
+  const explicitRoutes: Array<{route: HttpRoute; ir: RouteIrV2}> = [];
   const structured = new StructuredDataLoweringContext();
   let discoveredHandlers = 0;
 
@@ -89,19 +95,37 @@ export function compileTurboWarpProjectV2(
       capabilities
     };
     for (const [hatId, hat] of Object.entries(blocks)) {
-      if (hat.opcode !== HAT_OPCODE || hat.topLevel !== true) continue;
+      if ((hat.opcode !== HAT_OPCODE && hat.opcode !== ROUTE_HAT_OPCODE) || hat.topLevel !== true) continue;
       discoveredHandlers += 1;
       const firstId = blockId(hat.next);
-      const hatSource = sourceRef(context, hatId, HAT_OPCODE);
+      const hatSource = sourceRef(context, hatId, hat.opcode);
       if (firstId === null) {
         report(context, 'TW2_EMPTY_HANDLER', 'HTTP request hat has no handler body.', hatSource);
         continue;
       }
+      const routeIndex = routes.length + explicitRoutes.length;
+      if (hat.opcode === ROUTE_HAT_OPCODE) {
+        const route = readRoute(context, hat, hatSource);
+        const ir = route && compileRouteBody(context, firstId, route.method, route.path, hatSource, routeIndex, structured);
+        if (route && ir) explicitRoutes.push({route, ir});
+        continue;
+      }
       const first = blocks[firstId];
+      const conditionId = first?.opcode === 'control_if' ? inputBlockId(inputMap(first.inputs).CONDITION) : null;
+      if (conditionId === null || readRouteGuard(blocks, conditionId)?.path === undefined) {
+        warnings.push({
+          severity: 'warning',
+          code: 'TW2_ROUTE_FROM_NAME',
+          message:
+            `After conversion this hat only answers ${path}, although in TurboWarp it receives every request. ` +
+            'Use "when HTTP [METHOD] [PATH] is requested" to choose the path.',
+          sourceRef: hatSource
+        });
+      }
       const route =
         first?.opcode === 'control_if'
-          ? compileRouteGuard(context, firstId, path, hatSource, routes.length, structured)
-          : compileRouteBody(context, firstId, 'ALL', path, hatSource, routes.length, structured);
+          ? compileRouteGuard(context, firstId, path, hatSource, routeIndex, structured)
+          : compileRouteBody(context, firstId, 'ALL', path, hatSource, routeIndex, structured);
       if (route !== null) routes.push(route);
     }
   });
@@ -114,17 +138,47 @@ export function compileTurboWarpProjectV2(
       message: 'No compilable HTTP request handlers were found.'
     });
   }
-  rejectDuplicateRoutes(routes, diagnostics);
+  rejectDuplicateRoutes(
+    [
+      ...explicitRoutes.map(({route, ir}) => ({key: httpRouteKey(route), route: ir})),
+      ...routes.map((route) => ({key: `${route.method} ${route.path}`, route}))
+    ],
+    diagnostics
+  );
+  // The router takes the first match. As in TurboWarp, that is the most specific path, and then the other hats.
+  explicitRoutes.sort((left, right) => compareHttpRoutes(left.route, right.route));
   return {
     ir: {
       version: DEPLOY_IR_V2_VERSION,
       name: DEFAULT_APPLICATION_NAME,
       auth: {kind: 'none'},
       capabilities: deduplicateCapabilities(capabilities),
-      routes
+      routes: [...explicitRoutes.map(({ir}) => ir), ...routes]
     },
-    diagnostics
+    diagnostics,
+    warnings
   };
+}
+
+function readRoute(context: FrontendContext, hat: ScratchBlock, hatSource: SourceRefV2): HttpRoute | null {
+  const methodField = inputMap(hat.fields).METHOD;
+  const path = inputMap(hat.inputs).PATH;
+  if (inputBlockId(path) !== null) {
+    report(context, 'TW2_ROUTE_INVALID', 'Type the path into the hat; it cannot come from another block.', hatSource);
+    return null;
+  }
+  const method = Array.isArray(methodField) ? String(methodField[0]) : '';
+  const route = parseHttpRoute(method, literalValue(path));
+  if (route === null) {
+    report(
+      context,
+      'TW2_ROUTE_INVALID',
+      `${JSON.stringify(`${method} ${literalValue(path)}`)} is not a method and a path such as "GET /posts/:id". ` +
+        'A path cannot contain : (except before a parameter name) * ? # % { } or a backslash.',
+      hatSource
+    );
+  }
+  return route;
 }
 
 function compileRouteGuard(
@@ -493,10 +547,12 @@ function isTerminalResponse(statement: StatementIrV2): boolean {
   return statement.kind === 'respond' || statement.kind === 'respond-binary' || statement.kind === 'respond-named-body';
 }
 
-function rejectDuplicateRoutes(routes: RouteIrV2[], diagnostics: CompilerDiagnosticV2[]): void {
+function rejectDuplicateRoutes(
+  routes: ReadonlyArray<{key: string; route: RouteIrV2}>,
+  diagnostics: CompilerDiagnosticV2[]
+): void {
   const seen = new Set<string>();
-  for (const route of routes) {
-    const key = `${route.method} ${route.path}`;
+  for (const {key, route} of routes) {
     if (seen.has(key)) {
       diagnostics.push({
         severity: 'error',

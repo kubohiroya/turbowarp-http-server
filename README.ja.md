@@ -122,9 +122,9 @@ turbowarp-http-server compile \
 | `PUT /@assets/<name>` | 対応 capability で named resource を作成または atomic replace |
 | `DELETE /@assets/<name>` | 対応 capability で named resource を削除 |
 | `GET /@assets/` | binary payload を含めず metadata/listing を返却 |
-| その他の HTTP route | HTTP forwarding 実装前の一時的な `503 not_connected` 応答 |
+| その他の HTTP route | 接続中の TurboWarp の作品へ転送。接続がなければ `503 not_connected` |
 
-Sprite route はこれとは別の TurboWarp-facing layer です。`camera` という名前の Sprite は `/camera` を公開でき、Sprite を「隠す」とその route を無効化できます。Sprite handler は HTML、JSON、redirect、`/camera/image.jpg` のような friendly alias を返せますが、`@assets` を Sprite の子 namespace にするのではなく Asset Cache capability を参照します。
+作品の側では、`when HTTP [METHOD] [PATH] is requested` で受け持つ method と path を選びます（[経路をハットで指定する](#経路をハットで指定する)）。
 
 ### 学習用コミュニティサーバ
 
@@ -171,7 +171,7 @@ COMMUNITY_OAUTH_DEMO_SCOPE=profile
 
 HTTP server は camera-agnostic です。`turbowarp-asset-cache` のような外部 capability が提供する generic named resource を配信し、private field を読んだり Asset Cache の storage を複製したりしません。
 
-generic Asset Cache namespace は `/@assets/` を root にします。これは Sprite route の管理下ではなく、background/server-side resource capability が管理します。Sprite route は friendly alias を提供できますが、generic resource route は global に保ちます。
+generic Asset Cache namespace は `/@assets/` を root にします。これは作品のハットの管理下ではなく、background/server-side resource capability が管理します。ハットは friendly alias を提供できますが、generic resource route は global に保ちます。
 
 | Resource | HTTP route |
 |---|---|
@@ -186,37 +186,31 @@ resource response は `Content-Type`、`Content-Length`、可能な場合は `ET
 
 `/_tw-http/` は management namespace として予約し、asset route として扱いません。`/camera/@assets/live-camera` のような path は generic Asset Cache route ではありません。必要なら Scratch/TurboWarp handler で friendly Sprite URL を `/@assets/<name>` へ alias します。authorization hook が設定されている場合は `GET`、`HEAD`、`PUT`、`DELETE`、listing に一貫して適用します。structured log には route、resource name、MIME type、byte count、status などの metadata だけを含め、binary request/response body は含めません。
 
-## Sprite Route Model
+## 経路をハットで指定する
 
-TurboWarp-facing route は project object と自然に対応させます。
+`when HTTP [METHOD] [PATH] is requested` は、指定した method と path の request だけを受け持ちます。TurboWarp でも、Cloudflare Workers などへ変換した後でも、同じ request に同じハットが応答します。
 
-| TurboWarp object | Public route |
+| ハット | 受け持つ request |
 |---|---|
-| Stage/background script | `/` |
-| Sprite `camera` が表示中 | `/camera` |
-| Sprite `camera` が非表示 | route disabled |
+| `GET` `/hello` | `GET /hello` |
+| `GET` `/posts/:id` | `GET /posts/7`。`path parameter [id]` は `7` |
+| `any method` `/posts/:id` | `/posts/7` への、ほかのハットが受け持たない method |
 
-これにより Scratch 上の操作が HTTP 公開状態と直感的につながります。Sprite を「表示する」と route が公開され、「隠す」と route が取り下げられます。Asset Cache resource は `/@assets/<name>` に global に置くため、同じ resource を複数の Sprite route から storage duplication なしに再利用できます。
+- path は全体が一致したときだけ受け持ちます。大文字と小文字、末尾の `/` の有無を区別します。`/掲示板` のような日本語も使えます。
+- 複数のハットが当てはまるときは、最も具体的な1つだけが始まります。`/posts/new` は `/posts/:id` より、method の指定は `any method` より優先します。
+- `GET` のハットは `HEAD` にも応答します。
+- path はハットに直接書きます。`*`、`?`、`#`、`%`、`{`、`}`、`\` と、引数名の前以外の `:` は使えません。TurboWarp では、書けない path のハットは始まらず、変換時には `TW2_ROUTE_INVALID` になります。
+- bridge server が使う `/health`、`/ws`、`/@assets/` への request は、TurboWarp のハットには届きません。
 
-live camera page は次のように扱えます。
+### すべての request を受けるハット
 
-```text
-Sprite: camera
-    visible -> /camera is enabled
-    hidden  -> /camera is disabled
+`when HTTP request received` は、上のハットがどれも当てはまらないときに始まります。TurboWarp では、すべての Sprite のこのハットが、どの path でも始まります。一方、変換後は Sprite の名前で path が決まり、Stage は `/`、Sprite `camera` は `/camera` だけを受け持ちます。英数字を含まない名前は `/sprite` になります。変換時には `TW2_ROUTE_FROM_NAME` でこの path を表示します。変換する作品には、経路を指定するハットを使ってください。このハットのまま path を選ぶには、直下の `もし` の条件を `<current HTTP method = GET> かつ <current request path = /works>` の形にします（英字は小文字だけ）。
 
-GET /camera
-    -> Sprite handler が HTML page を返す
-
-GET /camera/image.jpg
-    -> /@assets/live-camera を返す friendly handler/alias
-```
-
-つまり `/camera/image.jpg` は Sprite route の判断で、`/@assets/live-camera` は generic Asset Cache resource endpoint です。
+Sprite の「表示する」「隠す」は、どちらのハットにも影響しません。
 
 ## デプロイターゲット検討
 
-Sprite route と HTTP handler block を公開可能な serverless application へ変換する構想については、[デプロイ先と技術スタックの選定メモ](docs/deployment-targets.ja.md) にまとめています。MVP では Cloudflare Workers 向け TypeScript + Hono 生成を第一候補にし、D1/R2/KV/Durable Objects の使い分けと外部 IdP 認証連携の方針を整理しています。
+HTTP request のハットと handler block を公開可能な serverless application へ変換する構想については、[デプロイ先と技術スタックの選定メモ](docs/deployment-targets.ja.md) にまとめています。MVP では Cloudflare Workers 向け TypeScript + Hono 生成を第一候補にし、D1/R2/KV/Durable Objects の使い分けと外部 IdP 認証連携の方針を整理しています。
 
 ## Response Content Builders
 
@@ -271,7 +265,7 @@ protocol v1 の request message は、query parameter と header の複数値を
 
 ### request は1件ずつ処理する
 
-`when HTTP request received` は、request ごとに1回、その下の script を始めます。request は届いた順に1件ずつ処理し、前の request の script がすべて終わると次を始めます。hat から始まった script は、最後まで自分の request を読み、自分の request に応答します。
+HTTP request のハットは、request ごとに1回、その下の script を始めます。request は届いた順に1件ずつ処理し、前の request の script がすべて終わると次を始めます。hat から始まった script は、最後まで自分の request を読み、自分の request に応答します。
 
 - script が終わる前に応答してください。別の script に応答させるときは `メッセージを送って待つ` を使います。hat の script がすべて応答せずに終わると、client にはすぐに `404` と `{"error":"not_handled"}` を返します。
 - handler は短くしてください。1件が待っている間は、ほかの request も待ちます。server が待つのをやめた request（`504`）の script がまだ動いていれば、次の request で始めからやり直します。

@@ -3,6 +3,7 @@ import { readRouteGuard } from '../route-guard.js';
 import { DEFAULT_SERVER_SUBSET_POLICY } from './types.js';
 const HTTP_PREFIX = `${extensionConfig.id}_`;
 const HTTP_HAT = `${HTTP_PREFIX}whenHttpRequestReceived`;
+const HTTP_HATS = new Set([HTTP_HAT, `${HTTP_PREFIX}whenHttpRouteRequested`]);
 const HTTP_SERVER_OPCODES = new Set([
     'whenHttpRequestReceived',
     'setHttpStatus',
@@ -102,7 +103,7 @@ function validateBlock(blocks, id, block, targetIndex, targetName, routeGuardBlo
         addDiagnostic(diagnostics, routeId, sourceRef, 'TW2_CONTROL_FLOW_UNSUPPORTED', 'Scratch control_if_else is not lowered by the MVP frontend.', 'Scratch truthiness and branch binding semantics are not inferred.', 'Use direct typed IR input until frontend coercion rules are specified.');
         return;
     }
-    if (opcode === HTTP_HAT ||
+    if (HTTP_HATS.has(opcode) ||
         HTTP_SERVER_OPCODES.has(opcode) ||
         opcode === 'operator_join' ||
         routeGuardBlocks.has(id)) {
@@ -120,7 +121,7 @@ function validateBlock(blocks, id, block, targetIndex, targetName, routeGuardBlo
 function reachableHandlerBlocks(blocks) {
     const reachable = new Set();
     const pending = Object.entries(blocks)
-        .filter(([, block]) => block.opcode === HTTP_HAT && block.topLevel === true)
+        .filter(([, block]) => HTTP_HATS.has(block.opcode) && block.topLevel === true)
         .map(([id]) => id);
     while (pending.length > 0) {
         const id = pending.pop();

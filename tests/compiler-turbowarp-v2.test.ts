@@ -178,6 +178,47 @@ describe('TurboWarp IR v2 frontend', () => {
     if (format === 'ir') expect(config).toContain('"database_name": "my-board-db"');
   });
 
+  it('turns the route hat into a route and puts the most specific path first', () => {
+    const result = compileTurboWarpProjectV2(
+      routeProject(['ALL', '/posts/:id'], ['GET', 'posts/:id'], ['GET', '/posts/new'], ['POST', '/掲示板/:番号'])
+    );
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    expect(result.ir.routes.map(({method, path}) => `${method} ${path}`)).toEqual([
+      'GET /posts/new',
+      'GET /posts/:id',
+      'POST /掲示板/:番号',
+      'ALL /posts/:id'
+    ]);
+  });
+
+  it.each([
+    ['GET', '/files/*'],
+    ['GET', '/posts/:id?'],
+    ['GET', '/posts/:id{[0-9]+}'],
+    ['GET', '/a:b'],
+    ['GET', '/:id/:id'],
+    ['GET', '/50%'],
+    ['HEAD', '/posts'],
+    ['', '/posts']
+  ])('rejects the route %s %s', (method, path) => {
+    const result = compileTurboWarpProjectV2(routeProject([method, path]));
+
+    expect(result.diagnostics.map(({code}) => code)).toContain('TW2_ROUTE_INVALID');
+  });
+
+  it('rejects a path from another block and two hats for the same requests', () => {
+    const dynamic = routeProject(['GET', '/posts']);
+    targetBlocks(dynamic).hat0!.inputs = {PATH: [3, 'path', [10, '/posts']]};
+    targetBlocks(dynamic).path = {opcode: `${prefix}currentRequestPath`, next: null, parent: 'hat0', inputs: {}};
+
+    expect(compileTurboWarpProjectV2(dynamic).diagnostics.map(({code}) => code)).toContain('TW2_ROUTE_INVALID');
+    expect(
+      compileTurboWarpProjectV2(routeProject(['GET', '/posts/:id'], ['GET', '/posts/:name'])).diagnostics
+    ).toMatchObject([{code: 'TW2_DUPLICATE_ROUTE', sourceRef: {blockId: 'hat1'}}]);
+  });
+
   it('lowers literal bounded repeats instead of accepting blocks that the frontend cannot compile', () => {
     const project = namedProject();
     const blocks = targetBlocks(project);
@@ -265,7 +306,7 @@ describe('TurboWarp IR v2 frontend', () => {
       target: 'cloudflare-workers',
       manifestLock: 'tests/fixtures/compiler-manifests/turbowarp-server.lock.json'
     });
-    expect(compiled.diagnostics).toEqual([]);
+    expect(compiled.diagnostics.map(({code}) => code)).toEqual(['TW2_ROUTE_FROM_NAME']);
     const core = await readFile(join(output, 'src/core.generated.ts'), 'utf8');
     expect(core).toContain('stringifyApplicationJson');
     expect(core).toContain('const namedValues = new Map');
@@ -339,7 +380,7 @@ describe('TurboWarp IR v2 frontend', () => {
       target: 'cloudflare-workers',
       manifestLock: 'tests/fixtures/compiler-manifests/turbowarp-server.lock.json'
     });
-    expect(compiled.diagnostics).toEqual([]);
+    expect(compiled.diagnostics.map(({code}) => code)).toEqual(['TW2_ROUTE_FROM_NAME']);
     expect(await readFile(join(output, 'src/index.ts'), 'utf8')).toContain('keyValues:');
     expect(await readFile(join(output, 'migrations/0001_init.sql'), 'utf8')).toContain(
       'CREATE TABLE IF NOT EXISTS kvs'
@@ -424,6 +465,29 @@ describe('TurboWarp IR v2 frontend', () => {
     );
   });
 });
+
+function routeProject(...routes: Array<[method: string, path: string]>): ReturnType<typeof namedProject> {
+  const project = namedProject();
+  const blocks = targetBlocks(project);
+  for (const id of Object.keys(blocks)) delete blocks[id];
+  routes.forEach(([method, path], index) => {
+    blocks[`hat${index}`] = {
+      opcode: `${prefix}whenHttpRouteRequested`,
+      next: `respond${index}`,
+      parent: null,
+      topLevel: true,
+      inputs: {PATH: [1, [10, path]]},
+      fields: {METHOD: [method, null]}
+    };
+    blocks[`respond${index}`] = {
+      opcode: `${prefix}respondWithText`,
+      next: null,
+      parent: `hat${index}`,
+      inputs: {BODY: [1, [10, 'ok']]}
+    };
+  });
+  return project;
+}
 
 function namedProject(): Record<string, unknown> {
   return {

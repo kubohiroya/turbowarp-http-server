@@ -39,19 +39,21 @@ function compile(handlers: ReadonlyArray<{condition: string; blocks: Blocks}>): 
 
 describe('route guard', () => {
   it('serves several paths from one sprite, whichever comparison comes first', () => {
-    const {ir, diagnostics} = compile([
+    const {ir, diagnostics, warnings} = compile([
       {condition: 'and', blocks: {...and('m', 'p'), ...method('GET', 'm'), ...path('/', 'p')}},
       {condition: 'and', blocks: {...and('p', 'm'), ...method('get', 'm'), ...path('/api/works', 'p')}},
       {condition: 'and', blocks: {...and('m', 'p'), ...method('POST', 'm'), ...path('/api/works', 'p')}}
     ]);
     expect(diagnostics).toEqual([]);
     expect(ir.routes.map((route) => `${route.method} ${route.path}`)).toEqual(['GET /', 'GET /api/works', 'POST /api/works']);
+    expect(warnings).toEqual([]);
   });
 
   it('keeps the name of the sprite as the path when only the method is compared', () => {
-    const {ir, diagnostics} = compile([{condition: 'm', blocks: method('GET', 'm')}]);
+    const {ir, diagnostics, warnings} = compile([{condition: 'm', blocks: method('GET', 'm')}]);
     expect(diagnostics).toEqual([]);
     expect(ir.routes[0]).toMatchObject({method: 'GET', path: '/board'});
+    expect(warnings.map(({code}) => code)).toEqual(['TW2_ROUTE_FROM_NAME']);
   });
 
   it.each(['works', '/Works', '/works/', '/works/:id', '/*', '/a//b', '/..', '/作品', ''])('stops at the path %j', (value) => {

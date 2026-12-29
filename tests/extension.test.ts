@@ -81,6 +81,7 @@ describe('TurboWarpHttpServerExtension', () => {
       'sendText',
       'lastMessage',
       'whenHttpRequestReceived',
+      'whenHttpRouteRequested',
       'useHttpRequest',
       'currentRequestId',
       'currentHttpMethod',

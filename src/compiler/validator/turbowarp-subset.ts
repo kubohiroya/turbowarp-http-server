@@ -30,6 +30,7 @@ type BlockMap = Record<string, ScratchBlock>;
 
 const HTTP_PREFIX = `${extensionConfig.id}_`;
 const HTTP_HAT = `${HTTP_PREFIX}whenHttpRequestReceived`;
+const HTTP_HATS = new Set<unknown>([HTTP_HAT, `${HTTP_PREFIX}whenHttpRouteRequested`]);
 const HTTP_SERVER_OPCODES = new Set(
   [
     'whenHttpRequestReceived',
@@ -227,7 +228,7 @@ function validateBlock(
     return;
   }
   if (
-    opcode === HTTP_HAT ||
+    HTTP_HATS.has(opcode) ||
     HTTP_SERVER_OPCODES.has(opcode) ||
     opcode === 'operator_join' ||
     routeGuardBlocks.has(id)
@@ -262,7 +263,7 @@ function validateBlock(
 function reachableHandlerBlocks(blocks: BlockMap): Set<string> {
   const reachable = new Set<string>();
   const pending = Object.entries(blocks)
-    .filter(([, block]) => block.opcode === HTTP_HAT && block.topLevel === true)
+    .filter(([, block]) => HTTP_HATS.has(block.opcode) && block.topLevel === true)
     .map(([id]) => id);
   while (pending.length > 0) {
     const id = pending.pop()!;

@@ -114,7 +114,7 @@ The server exposes:
 | `GET /@assets/` | Return resource metadata without embedding binary payloads when supported |
 | Any other HTTP route | Temporary `503 not_connected` placeholder until HTTP forwarding is implemented |
 
-Sprite routes are a separate TurboWarp-facing layer. A Sprite named `camera` can publish `/camera`, and hiding that Sprite can disable the route. Those Sprite handlers may serve HTML, JSON, redirects, or friendly aliases such as `/camera/image.jpg`; they should call into the Asset Cache capability instead of making `@assets` a child namespace of the Sprite.
+In a project, the hat `when HTTP [METHOD] [PATH] is requested` chooses the method and path that a script serves; see [Choosing a route with a hat](#choosing-a-route-with-a-hat).
 
 ### Learning-only community server
 
@@ -202,7 +202,7 @@ last HTTP bridge message
 
 The HTTP server is camera-agnostic. It serves generic named resources supplied by an external capability, such as `turbowarp-asset-cache`, without reading private extension fields or duplicating Asset Cache storage.
 
-The generic Asset Cache namespace is rooted at `/@assets/`. It is not owned by a Sprite route; it is managed by the background/server-side resource capability. Sprite routes can still expose friendly aliases, but the generic resource route stays global.
+The generic Asset Cache namespace is rooted at `/@assets/`. It is not owned by the hats of a project; it is managed by the background/server-side resource capability. Hats can still expose friendly aliases, but the generic resource route stays global.
 
 | Resource | HTTP route |
 |---|---|
@@ -225,33 +225,27 @@ Resource responses include `Content-Type`, `Content-Length`, `ETag` when identit
 
 The management namespace `/_tw-http/` is reserved and is not treated as an asset route. Paths such as `/camera/@assets/live-camera` are not generic Asset Cache routes; use a Scratch/TurboWarp handler to alias friendly Sprite URLs to `/@assets/<name>` when needed. Resource authorization hooks, when configured, are applied to `GET`, `HEAD`, `PUT`, `DELETE`, and listing requests. Structured resource logs include metadata such as route, resource name, MIME type, byte count, and status; they do not include binary request or response bodies.
 
-## Sprite Route Model
+## Choosing a route with a hat
 
-TurboWarp-facing routes should map naturally to visible project objects:
+`when HTTP [METHOD] [PATH] is requested` serves only requests with that method and path. The same hat answers the same request in TurboWarp and after conversion for Cloudflare Workers and other targets.
 
-| TurboWarp object | Public route |
+| Hat | Requests it serves |
 |---|---|
-| Stage/background script | `/` |
-| Sprite `camera` while visible | `/camera` |
-| Sprite `camera` while hidden | route disabled |
+| `GET` `/hello` | `GET /hello` |
+| `GET` `/posts/:id` | `GET /posts/7`, where `path parameter [id]` is `7` |
+| `any method` `/posts/:id` | `/posts/7` with a method that no other hat serves |
 
-This keeps Scratch interaction tangible: showing a Sprite publishes its route, and hiding it withdraws that route. Asset Cache resources remain global at `/@assets/<name>` so the same resource can be reused by multiple Sprite routes without duplicating storage.
+- The whole path must match, including upper and lower case and a trailing `/`. Paths may contain any language.
+- When several hats match, only the most specific one starts: `/posts/new` before `/posts/:id`, and one method before `any method`.
+- A hat for `GET` also answers `HEAD`.
+- Type the path into the hat. It cannot contain `*`, `?`, `#`, `%`, `{`, `}`, `\`, or a `:` other than before a parameter name. In TurboWarp a hat with such a path never starts; conversion stops with `TW2_ROUTE_INVALID`.
+- Requests for `/health`, `/ws`, and `/@assets/` belong to the bridge server and do not reach the hats in TurboWarp.
 
-A live camera page can therefore be modeled as:
+### The hat for every request
 
-```text
-Sprite: camera
-    visible -> /camera is enabled
-    hidden  -> /camera is disabled
+`when HTTP request received` starts when none of the hats above matches. In TurboWarp, this hat starts in every sprite for every path. After conversion, the name of the sprite decides the path: the Stage serves only `/`, and a sprite named `camera` only `/camera`. A name without Latin letters or digits becomes `/sprite`. Conversion reports the path with `TW2_ROUTE_FROM_NAME`. Use the hat with a method and a path in projects that you convert. To choose the path with this hat, put a single `if` under it whose condition is `<current HTTP method = GET> and <current request path = /works>` (lower case only).
 
-GET /camera
-    -> returns an HTML page built by the Sprite handler
-
-GET /camera/image.jpg
-    -> friendly handler/alias that serves /@assets/live-camera
-```
-
-In other words, `/camera/image.jpg` is a Sprite route decision, while `/@assets/live-camera` is the generic Asset Cache resource endpoint.
+Showing or hiding a sprite does not affect either hat.
 
 ## Response Content Builders
 
@@ -306,7 +300,7 @@ Protocol v1 request messages preserve multi-valued query parameters and headers:
 
 ### One request at a time
 
-`when HTTP request received` starts its scripts once for each request. Requests are served one at a time, in the order in which they arrive; the next one starts when the scripts of the previous one have ended. A script started by the hat keeps reading and answering its own request.
+A hat for HTTP requests starts its script once for each request. Requests are served one at a time, in the order in which they arrive; the next one starts when the scripts of the previous one have ended. A script started by the hat keeps reading and answering its own request.
 
 - Answer before the script ends. To let another script answer, use `broadcast and wait`. When every hat script has ended without answering, the client receives `404` with `{"error":"not_handled"}` at once.
 - Keep handlers short: while one waits, the others wait too. When the server gives up on a request (`504`), the next request restarts scripts that are still running.
@@ -453,6 +447,17 @@ Starts a TurboWarp handler thread when the bridge receives an HTTP request.
 |---|---|
 | Type | Hat |
 | Opcode | `whenHttpRequestReceived` |
+
+### `when HTTP [METHOD] [PATH] is requested`
+
+Starts the script when a request has this method and path. In the path, `:name` accepts any text up to the next slash; read it with `path parameter [name]`. When several of these hats match, only the most specific one starts.
+
+| Property | Value |
+|---|---|
+| Type | Hat |
+| Opcode | `whenHttpRouteRequested` |
+| `METHOD` | String, default: `GET` |
+| `PATH` | String, default: `/hello` |
 
 ### `use HTTP request [ID]`
 

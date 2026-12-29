@@ -537,7 +537,27 @@
       "opcode": "whenHttpRequestReceived",
       "blockType": "HAT",
       "arguments": []
+    },
+    {
+      "opcode": "whenHttpRouteRequested",
+      "blockType": "HAT",
+      "arguments": [
+        {
+          "id": "METHOD",
+          "type": "STRING",
+          "menu": "routeMethods"
+        },
+        {
+          "id": "PATH",
+          "type": "STRING"
+        }
+      ]
     }
   ],
-  "menus": []
+  "menus": [
+    {
+      "id": "routeMethods",
+      "acceptReporters": false
+    }
+  ]
 }

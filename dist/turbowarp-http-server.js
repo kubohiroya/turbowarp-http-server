@@ -375,6 +375,21 @@ function fixedInputRegistration(scratch) {
 }
 var block_definitions_default = {
 	extensionName: "TurboWarp-HTTP-Server",
+	menus: { "routeMethods": {
+		"acceptReporters": false,
+		"items": [
+			"GET",
+			"POST",
+			"PUT",
+			"PATCH",
+			"DELETE",
+			"OPTIONS",
+			{
+				"text": "any method",
+				"value": "ALL"
+			}
+		]
+	} },
 	blocks: [
 		{
 			"opcode": "setServerUrl",
@@ -430,6 +445,23 @@ var block_definitions_default = {
 			"text": "when HTTP request received",
 			"description": "Starts a TurboWarp handler thread when the bridge receives an HTTP request.",
 			"arguments": {}
+		},
+		{
+			"opcode": "whenHttpRouteRequested",
+			"blockType": "HAT",
+			"text": "when HTTP [METHOD] [PATH] is requested",
+			"description": "Starts the script when a request has this method and path. In the path, `:name` accepts any text up to the next slash; read it with `path parameter [name]`. When several of these hats match, only the most specific one starts.",
+			"arguments": {
+				"METHOD": {
+					"type": "STRING",
+					"menu": "routeMethods",
+					"defaultValue": "GET"
+				},
+				"PATH": {
+					"type": "STRING",
+					"defaultValue": "/hello"
+				}
+			}
 		},
 		{
 			"opcode": "useHttpRequest",
@@ -1005,6 +1037,96 @@ function validateHeaderValue(value) {
 function firstValue(values) {
 	return values?.[0] ?? "";
 }
+var ROUTE_METHODS = [
+	"GET",
+	"POST",
+	"PUT",
+	"PATCH",
+	"DELETE",
+	"OPTIONS",
+	"ALL"
+];
+var PARAMETER = /^:[\p{L}_][\p{L}\p{N}_]*$/u;
+/** Either has a meaning in a URL or a router, or never reaches a server as written. */
+var RESERVED = /[:*?#%{}\\]|\p{Cc}/u;
+/** Returns null when the method or the path cannot be served. */
+function parseHttpRoute(method, path) {
+	if (!isRouteMethod(method)) return null;
+	const trimmed = path.trim().normalize("NFC");
+	const absolute = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+	const segments = [];
+	const names = /* @__PURE__ */ new Set();
+	for (const text of absolute.slice(1).split("/")) if (PARAMETER.test(text)) {
+		const value = text.slice(1);
+		if (names.has(value)) return null;
+		names.add(value);
+		segments.push({
+			parameter: true,
+			value
+		});
+	} else {
+		if (RESERVED.test(text) || text === "." || text === "..") return null;
+		segments.push({
+			parameter: false,
+			value: text
+		});
+	}
+	return {
+		method,
+		path: absolute,
+		segments
+	};
+}
+/** Returns the path parameters when the route serves the request, and null otherwise. */
+function matchHttpRoute(route, method, pathname) {
+	const requested = method.toUpperCase() === "HEAD" ? "GET" : method.toUpperCase();
+	if (route.method !== "ALL" && route.method !== requested) return null;
+	const segments = decodePath(pathname).slice(1).split("/");
+	if (segments.length !== route.segments.length) return null;
+	const parameters = [];
+	for (const [index, { parameter, value }] of route.segments.entries()) {
+		const segment = segments[index] ?? "";
+		if (!parameter) {
+			if (segment !== value) return null;
+		} else {
+			if (segment === "") return null;
+			parameters.push([value, decode(segment, decodeURIComponent)]);
+		}
+	}
+	return Object.fromEntries(parameters);
+}
+/**
+* Orders routes so that the first match is the most specific one: fixed text before a parameter,
+* from left to right, and then one method before any method.
+*/
+function compareHttpRoutes(left, right) {
+	if (left.segments.length !== right.segments.length) return left.segments.length - right.segments.length;
+	for (const [index, { parameter }] of left.segments.entries()) {
+		const difference = Number(parameter) - Number(right.segments[index]?.parameter);
+		if (difference !== 0) return difference;
+	}
+	return Number(left.method === "ALL") - Number(right.method === "ALL");
+}
+function isRouteMethod(value) {
+	return ROUTE_METHODS.includes(value);
+}
+/** Decodes a path as the router of the generated application does: `%2F` and `%25` stay encoded. */
+function decodePath(pathname) {
+	return decode(pathname.replace(/%25/gu, "%2525"), decodeURI);
+}
+function decode(value, decoder) {
+	try {
+		return decoder(value);
+	} catch {
+		return value.replace(/(?:%[0-9a-f]{2})+/giu, (encoded) => {
+			try {
+				return decoder(encoded);
+			} catch {
+				return encoded;
+			}
+		});
+	}
+}
 //#endregion
 //#region src/extension.ts
 var blockDefinitions = block_definitions_default.blocks;
@@ -1053,6 +1175,7 @@ var VOID_HTML_TAGS = /* @__PURE__ */ new Set(["img", "input"]);
 var VALID_ATTRIBUTE = /^[a-zA-Z_:][a-zA-Z0-9:_.-]*$/;
 var VALID_MARKDOWN_LANGUAGE = /^[a-zA-Z0-9_+.-]*$/;
 var HTTP_REQUEST_HAT = "whenHttpRequestReceived";
+var HTTP_ROUTE_HAT_OPCODE = `${extensionConfig.id}_whenHttpRouteRequested`;
 var HTTP_REQUEST_HAT_OPCODE = `${extensionConfig.id}_${HTTP_REQUEST_HAT}`;
 /** `Thread.STATUS_DONE` of the Scratch VM. */
 var THREAD_DONE = 4;
@@ -1104,6 +1227,8 @@ var TurboWarpHttpServerExtension = class {
 		this.waitingRequestIds = [];
 		this.activeRequest = null;
 		this.startingRequestId = "";
+		this.routeSearch = null;
+		this.startingRouteScript = "";
 		this.handlerCheck = null;
 		this.threadRequests = /* @__PURE__ */ new WeakMap();
 	}
@@ -1118,7 +1243,14 @@ var TurboWarpHttpServerExtension = class {
 			name: Scratch.translate(block_definitions_default.extensionName),
 			docsURI: extensionConfig.docsURI,
 			blockIconURI: extensionConfig.blockIconURI,
-			blocks: blockDefinitions.map((block) => this.toScratchBlock(block))
+			blocks: blockDefinitions.map((block) => this.toScratchBlock(block)),
+			menus: Object.fromEntries(Object.entries(block_definitions_default.menus).map(([id, { acceptReporters, items }]) => [id, {
+				acceptReporters,
+				items: items.map((item) => typeof item === "string" ? item : {
+					text: Scratch.translate(item.text),
+					value: item.value
+				})
+			}]))
 		};
 	}
 	setServerUrl(args) {
@@ -1161,6 +1293,33 @@ var TurboWarpHttpServerExtension = class {
 	whenHttpRequestReceived(_args, util) {
 		if (this.startingRequestId === "") return false;
 		if (util?.thread) this.threadRequests.set(util.thread, {
+			id: this.startingRequestId,
+			startedByHat: true
+		});
+		return true;
+	}
+	/** Runs twice for each script: first to find the scripts that serve the request, then to start one of them. */
+	whenHttpRouteRequested(args, util) {
+		const thread = util?.thread;
+		if (!thread) return false;
+		const script = `${thread.target?.id ?? ""} ${thread.topBlock ?? ""}`;
+		if (this.routeSearch) {
+			const { request, best } = this.routeSearch;
+			const route = parseHttpRoute(Scratch.Cast.toString(args.METHOD), Scratch.Cast.toString(args.PATH));
+			const parameters = route && matchHttpRoute(route, request.method, request.path);
+			if (route && parameters) {
+				const found = {
+					script,
+					original: thread.target?.isOriginal !== false,
+					route,
+					parameters
+				};
+				if (!best || isBetterMatch(found, best)) this.routeSearch.best = found;
+			}
+			return false;
+		}
+		if (this.startingRequestId === "" || this.startingRouteScript !== script) return false;
+		this.threadRequests.set(thread, {
 			id: this.startingRequestId,
 			startedByHat: true
 		});
@@ -1539,7 +1698,7 @@ var TurboWarpHttpServerExtension = class {
 		this.startingRequestId = id;
 		let threads = [];
 		try {
-			threads = Scratch.vm?.runtime?.startHats?.(HTTP_REQUEST_HAT_OPCODE) ?? [];
+			threads = this.startHandlers(id);
 		} finally {
 			this.startingRequestId = "";
 		}
@@ -1548,6 +1707,37 @@ var TurboWarpHttpServerExtension = class {
 			threads
 		};
 		if (threads.length > 0) this.scheduleHandlerCheck(HANDLER_CHECK_INTERVAL_MS);
+	}
+	/** Starts the route hat that fits the request best. Without one, starts every hat that takes all requests. */
+	startHandlers(id) {
+		const startHats = (opcode) => Scratch.vm?.runtime?.startHats?.(opcode) ?? [];
+		const context = this.requestContexts.get(id);
+		if (!context) return [];
+		const search = {
+			request: context.request,
+			best: null
+		};
+		let candidates;
+		this.routeSearch = search;
+		try {
+			candidates = startHats(HTTP_ROUTE_HAT_OPCODE);
+		} finally {
+			this.routeSearch = null;
+		}
+		if (search.best) {
+			context.request.pathParams = {
+				...context.request.pathParams,
+				...search.best.parameters
+			};
+			this.startingRouteScript = search.best.script;
+			try {
+				return startHats(HTTP_ROUTE_HAT_OPCODE);
+			} finally {
+				this.startingRouteScript = "";
+			}
+		}
+		const threads = startHats(HTTP_REQUEST_HAT_OPCODE);
+		return threads.length > 0 ? threads : candidates;
 	}
 	/**
 	* Gives up on a request that the server has stopped waiting for, so that it does not hold up the others.
@@ -1650,17 +1840,23 @@ function escapeHtml(value){return value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<'
 			opcode: block.opcode,
 			blockType: Scratch.BlockType[block.blockType],
 			text: Scratch.translate(block.text),
-			...block.opcode === HTTP_REQUEST_HAT ? {
+			...block.blockType === "HAT" ? {
 				isEdgeActivated: false,
 				shouldRestartExistingThreads: true
 			} : {},
 			arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, argument]) => [name, {
 				type: Scratch.ArgumentType[argument.type],
-				defaultValue: argument.defaultValue
+				defaultValue: argument.defaultValue,
+				...argument.menu === void 0 ? {} : { menu: argument.menu }
 			}]))
 		};
 	}
 };
+/** A sprite comes before its clones: they have the same scripts, and one answer is enough. */
+function isBetterMatch(found, best) {
+	const difference = compareHttpRoutes(found.route, best.route);
+	return difference < 0 || difference === 0 && found.original && !best.original;
+}
 function isLogLike(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }

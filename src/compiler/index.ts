@@ -54,7 +54,7 @@ export async function compileToDirectory(options: CompileOptions): Promise<Compi
       : undefined;
   const frontend =
     options.format === 'ir'
-      ? {ir: parseDeployIrV2Json(source), diagnostics: []}
+      ? {ir: parseDeployIrV2Json(source), diagnostics: [], warnings: []}
       : compileTurboWarpProjectV2(JSON.parse(source) as unknown, registry);
   const frontendErrors = frontend.diagnostics.filter(({severity}) => severity === 'error');
   if (frontendErrors.length > 0) throw new CompilerDiagnosticsError(frontendErrors);
@@ -70,7 +70,7 @@ export async function compileToDirectory(options: CompileOptions): Promise<Compi
   });
   if (!result.ok) throw new CompilerDiagnosticsError(result.diagnostics);
   await writeGeneratedFiles(outputPath, result.files, options.force === true);
-  return {ir, diagnostics: frontend.diagnostics, files: Object.keys(result.files).sort()};
+  return {ir, diagnostics: [...frontend.diagnostics, ...frontend.warnings], files: Object.keys(result.files).sort()};
 }
 
 async function writeGeneratedFiles(
@@ -99,7 +99,7 @@ export class CompilerDiagnosticsError extends Error {
   }
 }
 
-function formatDiagnostic(diagnostic: AnyCompilerDiagnostic): string {
+export function formatDiagnostic(diagnostic: AnyCompilerDiagnostic): string {
   const location = diagnosticLocation(diagnostic);
   return `[${diagnostic.code}]${location ? ` ${location}` : ''} ${diagnostic.message}`;
 }
