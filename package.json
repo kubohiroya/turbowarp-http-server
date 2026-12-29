@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-http-server",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "description": "A TurboWarp extension for connecting block programs to an HTTP bridge server.",
   "author": {
     "name": "Hiroya Kubo",
@@ -119,6 +119,11 @@
     "sourceState": "local-release-overlay"
   },
   "turbowarpExtension": {
+    "catalog": [
+      {
+        "artifact": "dist/turbowarp-http-server.js"
+      }
+    ],
     "resourceDeclaration": {
       "schemaVersion": 1,
       "resources": [
