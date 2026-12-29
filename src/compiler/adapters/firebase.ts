@@ -10,7 +10,7 @@ import type {
 
 export const firebaseFunctionsAdapter: PlatformAdapter = {
   id: 'firebase-functions',
-  version: '1.3.0',
+  version: '1.4.0',
   capabilities: () => ({
     keys: ['key-value-store', 'object-storage', 'record-store', 'request-metadata:client-address', 'streaming-body'],
     maxBinaryBytes: 10_000_000
@@ -47,7 +47,7 @@ export const firebaseFunctionsAdapter: PlatformAdapter = {
   generate({ir, plan, core}) {
     return {
       ...relocateCore(core),
-      'functions/package.json': functionsPackage(ir),
+      'functions/package.json': functionsPackage(ir, core.dependencies),
       'functions/tsconfig.json': functionsTsconfig(),
       'functions/src/index.ts': indexSource(plan),
       'functions/src/platform.ts': platformSource(),
@@ -419,7 +419,7 @@ function isPreconditionFailed(error: unknown): boolean {return typeof error === 
 `;
 }
 
-function functionsPackage(ir: DeployIrV2): string {
+function functionsPackage(ir: DeployIrV2, coreDependencies: Readonly<Record<string, string>>): string {
   return `${JSON.stringify(
     {
       name: `${ir.name.toLowerCase().replace(/[^a-z0-9._-]+/gu, '-')}-functions`,
@@ -435,6 +435,7 @@ function functionsPackage(ir: DeployIrV2): string {
       },
       dependencies: {
         '@hono/node-server': '^2.1.13',
+        ...coreDependencies,
         'firebase-admin': '^14.4.0',
         'firebase-functions': '^7.4.0',
         hono: '^5.0.5'

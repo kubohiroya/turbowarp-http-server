@@ -34,7 +34,7 @@ describe('IR v2 platform pipeline', () => {
     expect(Object.values(first.files).every((source) => source.endsWith('\n') && !source.includes('\r'))).toBe(true);
     expect(first.manifest).toMatchObject({
       formatVersion: 1,
-      adapter: {id: 'cloudflare-workers', version: '1.5.0'},
+      adapter: {id: 'cloudflare-workers', version: '1.6.0'},
       requirements: ['record-store'],
       plan: {requirements: ['record-store'], bindings: {recordDatabase: 'DB'}}
     });
@@ -179,7 +179,7 @@ describe('IR v2 platform pipeline', () => {
     if (!cloudflare.ok || !firebase.ok) throw new Error('Expected both KVS targets to compile.');
 
     expect(cloudflare.manifest).toMatchObject({
-      adapter: {id: 'cloudflare-workers', version: '1.5.0'},
+      adapter: {id: 'cloudflare-workers', version: '1.6.0'},
       requirements: ['key-value-store'],
       plan: {bindings: {recordDatabase: 'DB'}}
     });
@@ -190,7 +190,7 @@ describe('IR v2 platform pipeline', () => {
     expect(cloudflare.files['src/platform.ts']).not.toContain('ORDER BY key ASC LIMIT');
 
     expect(firebase.manifest).toMatchObject({
-      adapter: {id: 'firebase-functions', version: '1.3.0'},
+      adapter: {id: 'firebase-functions', version: '1.4.0'},
       requirements: ['key-value-store'],
       plan: {bindings: {functionName: 'api', keyValueCollection: 'key_values'}}
     });

@@ -32,6 +32,9 @@ export const IR_V2_EXPRESSION_KINDS = [
     'named-value-exists',
     'structured-decode',
     'json-scalar-text',
+    'yaml-stringify',
+    'named-value-schema',
+    'schema-exists',
     'structured-attempt'
 ];
 export const IR_V2_STATEMENT_KINDS = [
@@ -58,6 +61,11 @@ export const IR_V2_STATEMENT_KINDS = [
     'json-for-each',
     'named-value-set',
     'named-value-delete',
+    'schema-define',
+    'schema-begin',
+    'schema-property',
+    'schema-commit',
+    'schema-delete',
     'respond-binary',
     'respond-named-body',
     'respond'
@@ -87,6 +95,12 @@ export const IR_V2_STATEMENT_EFFECTS = {
     // Named values live in the same request-local store lifetime as handler variables.
     'named-value-set': ['handler-state-write'],
     'named-value-delete': ['handler-state-write'],
+    // So do the schemas and the one schema being assembled.
+    'schema-define': ['handler-state-write'],
+    'schema-begin': ['handler-state-write'],
+    'schema-property': ['handler-state-write'],
+    'schema-commit': ['handler-state-write'],
+    'schema-delete': ['handler-state-write'],
     'respond-binary': ['response-write', 'binary-consume'],
     'respond-named-body': ['response-write'],
     respond: ['response-write']

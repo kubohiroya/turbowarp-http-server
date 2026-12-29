@@ -5,6 +5,8 @@ export type GeneratedProject = Record<string, string>;
 export interface GeneratedCore {
   files: GeneratedProject;
   entryModule: string;
+  /** npm packages the core imports, besides hono. An adapter adds them to the package it generates. */
+  dependencies: Readonly<Record<string, string>>;
 }
 
 export interface CapabilityRequirements {

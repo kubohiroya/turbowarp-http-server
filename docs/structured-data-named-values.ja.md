@@ -1,6 +1,6 @@
 # Structured Data named values（設計）
 
-`@kubohiroya/turbowarp-structured-data` 0.11の名前付きの値（target-local named data）を、Deploy IR v2でサーバー実行できるようにするための設計です。「決定事項」の6点は推奨案で合意済みです。段階1（JSON）は0.11.0-rc.1に対して実装済みで、実装した規則は[Structured Data lowering](structured-data-lowering.ja.md)にあります。段階2と段階3は未実装です。
+`@kubohiroya/turbowarp-structured-data` 0.11の名前付きの値（target-local named data）を、Deploy IR v2でサーバー実行できるようにするための設計です。「決定事項」の6点は推奨案で合意済みです。段階1（JSON）は0.11.0-rc.1に対して実装済みで、実装した規則は[Structured Data lowering](structured-data-lowering.ja.md)にあります。段階2と段階3は0.18.1に対して実装済みです。
 
 ## 実装前の状態
 
@@ -39,10 +39,10 @@ manifest側の語彙（`effect: state`、`resultType: jsonText`／`yamlText`、`
 | 段階 | operation | 件数 | 状態 |
 | --- | --- | --- | --- |
 | 1. JSON | `parseJson`、`get`、`getText`、`has`、`keys`、`length`、`set`、`delete`、`deleteData`、`hasData`、`toJson`、`forEach`、`currentKey`、`currentIndex`、`currentValue`、`currentGet`、`currentGetText` | 17 | 実装済み |
-| 2. YAML | `parseYaml`、`toYaml` | 2 | 未実装 |
-| 3. schema | `defineSchema`、`beginSchema`、`addSchemaProperty`、`commitSchema`、`deleteSchema`、`hasSchema`、`schemaOf`、`parseJsonWithSchema`、`parseYamlWithSchema` | 9 | 未実装 |
+| 2. YAML | `parseYaml`、`toYaml` | 2 | 実装済み |
+| 3. schema | `defineSchema`、`beginSchema`、`addSchemaProperty`、`commitSchema`、`deleteSchema`、`hasSchema`、`schemaOf`、`parseJsonWithSchema`、`parseYamlWithSchema` | 9 | 実装済み |
 
-段階1で28 operationすべてのsignatureをallowlistに入れ、manifestを登録できるようにします。まだloweringしないoperationは、使われたblockごとに`TW2_UNSUPPORTED_OPERATION`で停止します。類似処理へのfallbackはしません。
+段階1で28 operationすべてのsignatureをallowlistに入れ、manifestを登録できるようにします。段階2と段階3の実装前は、まだloweringしないoperationが、使われたblockごとに`TW2_UNSUPPORTED_OPERATION`で停止していました。類似処理へのfallbackはしません。
 
 段階1の実装では、この設計に次の2点を足しました。詳細は[Structured Data lowering](structured-data-lowering.ja.md)にあります。
 

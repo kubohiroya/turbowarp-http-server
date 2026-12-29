@@ -44,9 +44,8 @@ import {
  * | INVALID_PATH from deleting the root               | TW2_STRUCTURED_INVALID_PATH      | the root path is literal        |
  * | ITERATION_CONTEXT_REQUIRED                        | TW2_ITERATION_CONTEXT_REQUIRED   | loops are lexical in the IR     |
  * | INVALID_NAME from a literal NAME                  | TW2_STRUCTURED_INVALID_NAME      | the empty literal is known      |
- * | INVALID_JSON, PARSE_LIMIT_EXCEEDED, literal TEXT  | TW2_STRUCTURED_INVALID_LITERAL   | literal TEXT is decoded early   |
+ * | INVALID_JSON or _YAML, PARSE_LIMIT_EXCEEDED, TEXT | TW2_STRUCTURED_INVALID_LITERAL   | literal TEXT is decoded early   |
  * | INVALID_JSON from a literal set VALUE             | TW2_STRUCTURED_INVALID_LITERAL   | literal VALUE is parsed early   |
- * | any code of parse YAML (phase 2)                  | TW2_UNSUPPORTED_OPERATION        | YAML is not lowered in phase 1  |
  *
  * Every case runs twice: once with literal inputs, and once with TEXT read from the request body and
  * every NAME read from a query parameter, which moves INVALID_NAME and decoding errors to runtime.
@@ -173,8 +172,7 @@ describe('Structured Data parity cases on the server', () => {
         dynamic ? {query: {name: testCase.dataName, value: testCase.setJson ?? ''}, body: testCase.text} : {}
       );
 
-      if (testCase.format === 'yaml') expect(result).toEqual({compile: ['TW2_UNSUPPORTED_OPERATION']});
-      else if (testCase.error !== undefined) expect(result).toEqual(serverError(testCase.error, variant));
+      if (testCase.error !== undefined) expect(result).toEqual(serverError(testCase.error, variant));
       else expect(result).toEqual({value: testCase.expectedJson});
     }
   );
@@ -218,7 +216,6 @@ describe('Structured Data parity read cases on the server', () => {
 });
 
 function expectedRead(testCase: ReadCase, variant: Variant): ServerOutcome {
-  if (testCase.format === 'yaml') return {compile: ['TW2_UNSUPPORTED_OPERATION']};
   if (testCase.error !== undefined) return serverError(testCase.error, variant);
   const entry = blockByOperation.get(testCase.operation);
   return {value: (entry?.resultType === 'string' ? testCase.expectedText : testCase.expectedJson)!};
@@ -229,7 +226,7 @@ function serverError(code: string, variant: Variant): ServerOutcome {
   if (code === 'INVALID_PATH') return {compile: ['TW2_STRUCTURED_INVALID_PATH']};
   if (code === 'ITERATION_CONTEXT_REQUIRED') return {compile: ['TW2_ITERATION_CONTEXT_REQUIRED']};
   if (variant === 'literal' && code === 'INVALID_NAME') return {compile: ['TW2_STRUCTURED_INVALID_NAME']};
-  if (variant === 'literal' && (code === 'INVALID_JSON' || code === 'PARSE_LIMIT_EXCEEDED')) {
+  if (variant === 'literal' && ['INVALID_JSON', 'INVALID_YAML', 'PARSE_LIMIT_EXCEEDED'].includes(code)) {
     return {compile: ['TW2_STRUCTURED_INVALID_LITERAL']};
   }
   return {error: code};

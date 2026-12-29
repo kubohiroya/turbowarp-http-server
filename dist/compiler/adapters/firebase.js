@@ -1,7 +1,7 @@
 import { findCapabilityOrigin } from '../pipeline/requirements.js';
 export const firebaseFunctionsAdapter = {
     id: 'firebase-functions',
-    version: '1.3.0',
+    version: '1.4.0',
     capabilities: () => ({
         keys: ['key-value-store', 'object-storage', 'record-store', 'request-metadata:client-address', 'streaming-body'],
         maxBinaryBytes: 10000000
@@ -37,7 +37,7 @@ export const firebaseFunctionsAdapter = {
     generate({ ir, plan, core }) {
         return {
             ...relocateCore(core),
-            'functions/package.json': functionsPackage(ir),
+            'functions/package.json': functionsPackage(ir, core.dependencies),
             'functions/tsconfig.json': functionsTsconfig(),
             'functions/src/index.ts': indexSource(plan),
             'functions/src/platform.ts': platformSource(),
@@ -387,7 +387,7 @@ function isNotFound(error: unknown): boolean {return typeof error === 'object' &
 function isPreconditionFailed(error: unknown): boolean {return typeof error === 'object' && error !== null && 'code' in error && (error.code === 412 || error.code === '412')}
 `;
 }
-function functionsPackage(ir) {
+function functionsPackage(ir, coreDependencies) {
     return `${JSON.stringify({
         name: `${ir.name.toLowerCase().replace(/[^a-z0-9._-]+/gu, '-')}-functions`,
         private: true,
@@ -402,6 +402,7 @@ function functionsPackage(ir) {
         },
         dependencies: {
             '@hono/node-server': '^2.1.13',
+            ...coreDependencies,
             'firebase-admin': '^14.4.0',
             'firebase-functions': '^7.4.0',
             hono: '^5.0.5'

@@ -1,7 +1,7 @@
 import { findCapabilityOrigin } from '../pipeline/requirements.js';
 export const cloudflareWorkersAdapter = {
     id: 'cloudflare-workers',
-    version: '1.5.0',
+    version: '1.6.0',
     capabilities: () => ({
         keys: [
             'auth:external-jwt',
@@ -43,7 +43,7 @@ export const cloudflareWorkersAdapter = {
     generate({ ir, plan, core }) {
         return {
             ...core.files,
-            'package.json': packageJson(ir),
+            'package.json': packageJson(ir, core.dependencies),
             'tsconfig.json': tsconfig(),
             'src/index.ts': indexSource(ir, plan),
             'src/platform.ts': platformSource(),
@@ -403,14 +403,14 @@ function isBinaryFault(error: unknown): error is Error & {code: string} {return 
 function isR2BadDigest(error: unknown): boolean {return error instanceof Error && /\\(10037\\)$/u.test(error.message)}
 `;
 }
-function packageJson(ir) {
+function packageJson(ir, coreDependencies) {
     const usesAuth = ir.auth.kind === 'jwt';
     return `${JSON.stringify({
         name: ir.name.toLowerCase().replace(/[^a-z0-9._-]+/gu, '-'),
         private: true,
         type: 'module',
         scripts: { dev: 'wrangler dev', deploy: 'wrangler deploy', typecheck: 'tsc --noEmit' },
-        dependencies: { hono: '^5.0.5', ...(usesAuth ? { jose: '^6.1.0' } : {}) },
+        dependencies: { ...coreDependencies, hono: '^5.0.5', ...(usesAuth ? { jose: '^6.1.0' } : {}) },
         devDependencies: { '@cloudflare/workers-types': '^5.20260919.1', typescript: '^5.9.3', wrangler: '^4.135.0' }
     }, null, 2)}\n`;
 }

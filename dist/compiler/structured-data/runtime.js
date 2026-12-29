@@ -2,6 +2,7 @@ import { IrRuntimeError } from '../runtime/error.js';
 export const STRUCTURED_DATA_HTTP_STATUS = 422;
 export const STRUCTURED_DATA_RUNTIME_ERROR_CODES = [
     'INVALID_JSON',
+    'INVALID_YAML',
     'INVALID_NAME',
     'DATA_NOT_FOUND',
     'INVALID_PATH',
@@ -10,7 +11,10 @@ export const STRUCTURED_DATA_RUNTIME_ERROR_CODES = [
     'INDEX_OUT_OF_RANGE',
     'ITERATION_LIMIT_EXCEEDED',
     'ITERATION_CONTEXT_REQUIRED',
-    'PARSE_LIMIT_EXCEEDED'
+    'PARSE_LIMIT_EXCEEDED',
+    'INVALID_SCHEMA',
+    'SCHEMA_NOT_FOUND',
+    'SCHEMA_VALIDATION_FAILED'
 ];
 /**
  * The limits `@kubohiroya/turbowarp-yaml-json`'s codec applies when Structured Data parses text. The

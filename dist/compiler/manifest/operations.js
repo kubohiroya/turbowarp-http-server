@@ -7,8 +7,7 @@ export const KNOWN_SERVER_OPERATIONS = {
     'kvs.has': signature('hasKey', 'BOOLEAN', [{ id: 'KEY', type: STRING }, { id: 'NAMESPACE', type: STRING }], 'boolean', 'storage-read'),
     'kvs.listKeys': signature('listKeys', 'REPORTER', [{ id: 'NAMESPACE', type: STRING }], 'json', 'storage-read'),
     'kvs.setText': signature('setValue', 'COMMAND', [{ id: 'KEY', type: STRING }, { id: 'NAMESPACE', type: STRING }, { id: 'VALUE', type: STRING }], 'void', 'storage-write', false),
-    // Structured Data 0.11 to 0.18: every server-supported block of the published manifest. Phases 2
-    // (YAML) and 3 (schema) are listed so the whole manifest registers; their lowering still stops.
+    // Structured Data 0.11 to 0.18: every server-supported block of the published manifest.
     'structuredData.addSchemaProperty': signature('addSchemaProperty', 'COMMAND', [stringArgument('PROPERTY'), stringArgument('REQUIRED'), stringArgument('TYPE')], 'void', 'state'),
     'structuredData.appendJson': signature('appendJson', 'COMMAND', [nameArgument(), pathArgument(), stringArgument('VALUE')], 'void', 'state'),
     'structuredData.beginSchema': signature('beginSchema', 'COMMAND', [stringArgument('EXTRA'), stringArgument('SCHEMA_ID'), stringArgument('VERSION')], 'void', 'state'),

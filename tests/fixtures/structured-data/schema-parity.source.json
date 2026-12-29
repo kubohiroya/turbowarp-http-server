@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/kubohiroya/turbowarp-structured-data",
+  "commit": "7ebe793c6ebae6f1998b858c397b5d90b9b3f82d",
+  "path": "tests/fixtures/schema-parity.json",
+  "sha256": "a4488f23d2297ec60ff3c8ff9cebe7351a7ef4e638aa85c3d95952a07038c3e7",
+  "note": "Copied byte for byte from v0.18.1."
+}

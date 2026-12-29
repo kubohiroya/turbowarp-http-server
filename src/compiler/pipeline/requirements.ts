@@ -85,7 +85,14 @@ function statementExpressions(statement: StatementIrV2): ExpressionIrV2[] {
   if (statement.kind === 'asset-object-delete' && statement.target.kind === 'ref') return [statement.target.ref];
   if (statement.kind === 'if') return [statement.condition];
   if (statement.kind === 'json-for-each') return [statement.root];
-  if (statement.kind === 'named-value-set') return [statement.value, statement.name];
+  if (statement.kind === 'named-value-set') {
+    const {schema} = statement;
+    return [...(typeof schema === 'string' ? [] : [schema.id, schema.version]), statement.value, statement.name];
+  }
+  if (statement.kind === 'schema-define') return [statement.id, statement.version, statement.text];
+  if (statement.kind === 'schema-begin') return [statement.id, statement.version, statement.extra];
+  if (statement.kind === 'schema-property') return [statement.property, statement.type, statement.required];
+  if (statement.kind === 'schema-delete') return [statement.id, statement.version];
   if (statement.kind === 'named-value-delete') return [statement.name];
   if (statement.kind === 'respond') return [statement.body];
   return [];
@@ -143,8 +150,21 @@ function childExpressions(expression: ExpressionIrV2): ExpressionIrV2[] {
     return [expression.namespace, expression.key];
   }
   if (expression.kind === 'kvs-list-keys') return [expression.namespace];
-  if (expression.kind === 'named-value' || expression.kind === 'named-value-exists') return [expression.name];
+  if (
+    expression.kind === 'named-value' ||
+    expression.kind === 'named-value-exists' ||
+    expression.kind === 'named-value-schema'
+  ) {
+    return [expression.name];
+  }
+  if (expression.kind === 'schema-exists') return [expression.id, expression.version];
   if (expression.kind === 'structured-decode') return [expression.text];
-  if (expression.kind === 'json-scalar-text' || expression.kind === 'structured-attempt') return [expression.value];
+  if (
+    expression.kind === 'json-scalar-text' ||
+    expression.kind === 'yaml-stringify' ||
+    expression.kind === 'structured-attempt'
+  ) {
+    return [expression.value];
+  }
   return [];
 }

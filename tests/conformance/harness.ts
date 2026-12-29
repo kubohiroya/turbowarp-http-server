@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {Hono} from 'hono';
 import {ModuleKind, ScriptTarget, transpileModule} from 'typescript';
@@ -89,6 +89,8 @@ export async function loadGeneratedCore(
   let core: {registerCoreRoutes(app: Hono, services: unknown): void};
   try {
     const modulePath = join(directory, 'core.mjs');
+    // The generated project would install these packages; here they come from this repository.
+    if (Object.keys(generated.dependencies).length > 0) await symlink(resolve('node_modules'), join(directory, 'node_modules'));
     const javascript = transpileModule(generated.files['src/core.generated.ts']!, {
       compilerOptions: {target: ScriptTarget.ES2022, module: ModuleKind.ES2022}
     }).outputText;

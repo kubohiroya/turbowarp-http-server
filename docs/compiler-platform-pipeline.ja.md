@@ -59,6 +59,8 @@ turbowarp-http-server compile \
 
 共有coreはCloudflare、Firebase、D1、R2等の製品型を参照しません。たとえばclient addressは`CoreServices.clientAddress`、KVSは`CoreServices.keyValues`、record永続化は`CoreServices.records`、binary objectは`CoreServices.objects`を介し、選択adapterがplatform APIへ結び付けます。
 
+coreが`hono`のほかにpackageを使うときは、`GeneratedCore.dependencies`に名前と版の範囲を入れます。adapterは、生成する`package.json`の`dependencies`へそのまま加えます。いま使うのは[Structured DataのYAMLとSchema](structured-data-lowering.ja.md#生成物の依存)だけです。
+
 ## diagnostic
 
 - 未登録target: `TW2_UNKNOWN_TARGET`

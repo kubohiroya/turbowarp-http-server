@@ -1,16 +1,16 @@
 # Structured Data lowering
 
-Deploy IR v2 frontendは、lockされた`@kubohiroya/turbowarp-structured-data` 0.11.0-rc.1〜0.18.1（manifest format 2）の名前付きの値を、リクエスト内のIR stateと既存のjson nodeへ変換します。ここでは[Structured Data named values（設計）](structured-data-named-values.ja.md)の段階1（JSON）として実装した規則を説明します。Cloudflare Workers、Firebase等のSDKはこの層から参照しません。
+Deploy IR v2 frontendは、lockされた`@kubohiroya/turbowarp-structured-data` 0.11.0-rc.1〜0.18.1（manifest format 2）の名前付きの値を、リクエスト内のIR stateと既存のjson nodeへ変換します。ここでは[Structured Data named values（設計）](structured-data-named-values.ja.md)をもとに実装した規則を説明します。Cloudflare Workers、Firebase等のSDKはこの層から参照しません。
 
 ## 対応する版
 
 loweringは`STRUCTURED_DATA_PACKAGE_VERSIONS`（`src/compiler/structured-data/lowering.ts`）に列挙した、検証済みの正確な版だけを受け付けます。0.11.0-rc.1から0.18.1までの公開版のうち、0.11.0-rc.2〜rc.4と0.12.3を除く版です。
 
-- manifestのregistry登録では、server対応blockすべて（0.13系までは28個、0.14.0以降は33個）のsignatureが`KNOWN_SERVER_OPERATIONS`と完全に一致する必要があります。段階2・3のblockもsignatureは登録するので、manifest全体を読めます。
+- manifestのregistry登録では、server対応blockすべて（0.13系までは28個、0.14.0以降は33個）のsignatureが`KNOWN_SERVER_OPERATIONS`と完全に一致する必要があります。
 - 0.4.0のmanifest（JSON文字列を受け取り返すAPI）は同じoperation IDで引数が違うため、registryで`TW2_MANIFEST_OPERATION_MISMATCH`になります。0.4.0の意味論へのfallbackはしません。
 - signatureが一致しても、一覧にない版をlockしたprojectは、Structured Dataのblockごとに`TW2_UNSUPPORTED_OPERATION`で止まります。
 
-## Operation mapping（段階1）
+## Operation mapping
 
 | manifest operation | block | IR v2 |
 | --- | --- | --- |
@@ -27,6 +27,14 @@ loweringは`STRUCTURED_DATA_PACKAGE_VERSIONS`（`src/compiler/structured-data/lo
 | `structuredData.insertJson` | `insertJson` | `named-value-set(json-insert(VALUE, named-value, PATH, INDEX), schema: 'keep')` |
 | `structuredData.swapItems` | `swapItems` | `named-value-set(json-swap(named-value, PATH, A, B), schema: 'keep')` |
 | `structuredData.copyAtPath` | `copyAtPath` | `named-value-set(json-copy(json-get(named-value FROM, SOURCE), named-value, PATH), schema: 'keep')` |
+| `structuredData.parseYaml` | `parseYaml` | `named-value-set`（`structured-decode`の`format: 'yaml'`、`schema: 'drop'`） |
+| `structuredData.toYaml` | `toYaml` | `yaml-stringify(named-value)` |
+| `structuredData.parseJsonWithSchema`／`parseYamlWithSchema` | 同名 | `named-value-set`（`structured-decode`、`schema: {id, version}`） |
+| `structuredData.schemaOf` | `schemaOf` | `json-stringify(named-value-schema)` |
+| `structuredData.hasSchema` | `hasSchema` | `schema-exists` |
+| `structuredData.defineSchema` | `defineSchema` | `schema-define` |
+| `structuredData.beginSchema`／`addSchemaProperty`／`commitSchema` | 同名 | `schema-begin`／`schema-property`／`schema-commit` |
+| `structuredData.deleteSchema` | `deleteSchema` | `schema-delete` |
 | `structuredData.deleteData` | `deleteStructuredData` | `named-value-delete` |
 | `structuredData.hasData` | `hasStructuredData` | `named-value-exists` |
 | `structuredData.toJson` | `toJson` | `json-stringify(named-value)` |
@@ -40,13 +48,6 @@ loweringは`STRUCTURED_DATA_PACKAGE_VERSIONS`（`src/compiler/structured-data/lo
 frontendは、Structured DataのCOMMAND blockを`StructuredDataLoweringContext.lowerStatement`へ、reporterを`lowerReporter`へ、LOOP blockを`lowerForEach`へ渡します。
 
 manifestで`pure`とされるreporterも保管場所の現在の値を読みます。IRはこれらを並べ替えたり、結果を使い回したりしません。coreはIRを書かれた順に解釈します。
-
-### 段階2・3のoperation
-
-次の11 operationは、使われたblockごとに`TW2_UNSUPPORTED_OPERATION`で止まります。messageには`until phase 2 (YAML)`または`until phase 3 (schema)`を含めます。類似の処理で近似することはしません。
-
-- 段階2（YAML）: `parseYaml`、`toYaml`
-- 段階3（schema）: `defineSchema`、`beginSchema`、`addSchemaProperty`、`commitSchema`、`deleteSchema`、`hasSchema`、`schemaOf`、`parseJsonWithSchema`、`parseYamlWithSchema`
 
 `copyDocumentTree`と`lastError`はmanifestで`server.supported: false`なので、subset validatorが`TW2_UNSUPPORTED_OPERATION`で拒否します。
 
@@ -74,7 +75,17 @@ generated coreの`executeRoute`は、`handlerVariables`と並べてリクエス�
 - routeは1つのtargetのscriptから作られ、broadcastとcloneは拒否されるので、リクエストごとの保管場所がそのtargetの保管場所になります（`scope: target`）。
 - リクエストをまたいで値を残すには、`to JSON [NAME]`の結果を`kvs.setText`に渡し、`kvs.getText`の結果を`parse JSON [TEXT] as [NAME]`に渡します。
 
-`named-value-set`の`schema`は、`drop`がschema参照を外し、`keep`が残します。段階1ではschema参照を付ける操作がないので、どちらも値だけを置き換えます。fieldは段階3でshapeを変えないために持ちます。
+`named-value-set`の`schema`は、`drop`（schemaを指定しない`parse`）がschema参照を外し、`{id, version}`が値を検証して参照を付け、`keep`（pathを指定する更新）が参照を残します。参照の付いた値の更新は、下の「Schema」のとおり検証します。
+
+## Schema
+
+登録したSchemaと、`begin schema`で組み立てている途中の定義も、名前付きの値と同じくリクエストごとに持ち、終了時に破棄します。**Schemaは、使うHTTPハンドラーの中で毎回定義してください。**緑の旗で定義したSchemaは、サーバーにはありません。
+
+- 検証には、ブラウザ版と同じ`@kubohiroya/turbowarp-named-functions/composition`の`validateSchemaDefinition`と`validateAgainstSchema`を使います。対応するkeywordもその範囲です。
+- `parse … with schema`は、Schemaの参照、登録の有無、NAME、TEXTの解析、値の検証の順に確かめます。schemaを指定しない`parse JSON`と違い、NAMEの確認がTEXTの解析より先です。
+- 参照の付いた値を`set`、`delete`、`appendJson`、`insertJson`、`swapItems`、`copyAtPath`で更新するときは、更新後の値全体を検証してから置き換えます。合わなければ`SCHEMA_VALIDATION_FAILED`、Schemaが削除済みなら`SCHEMA_NOT_FOUND`で、値は変わりません。同じ番号同士の`swapItems`は更新ではないので、検証しません。
+- Schemaを削除しても、同じidと版で定義し直しても、結び付いている値はそのままです。次の更新から新しい状態で検証します。
+- 不正なSchema、id、版、`EXTRA`、`TYPE`、`REQUIRED`と、`begin schema`のない`add property`・`commit schema`は、すべて`INVALID_SCHEMA`です。`define schema`のTEXTには、`parse JSON`の大きさや深さの上限はありません。
 
 ## 名前
 
@@ -107,6 +118,25 @@ literalのTEXTはcompile時に同じ規則で解析してtyped literalにしま�
 `appendJson`と`insertJson`のVALUEも、`parse JSON`のTEXTと同じ規則で解析します。この2つと`swapItems`、`copyAtPath`は、更新した値全体にも深さと値の数の上限を適用します。
 
 `set`のVALUEは、ブラウザが`JSON.parse`するだけなので上限を設けません。literalはcompile時に解析し、不正なら`TW2_STRUCTURED_INVALID_LITERAL`です。動的なVALUEは`json-text-coerce`と`json-parse`で解析します。動的なVALUEはstringまたは`json-text`の式に限り、それ以外は`TW2_STRUCTURED_TYPE_MISMATCH`です。
+
+## YAMLの解析と出力
+
+`@kubohiroya/turbowarp-yaml-json`のcodec（`parseValue`、`serializeValue`）をそのまま使います。上限はJSONと同じです。YAML 1.2のcore schemaで読み、alias、stringでないkey、重複key、未知のtag、`.inf`・`.nan`、複数documentは`INVALID_YAML`です。`to YAML`はkeyをUnicode code point順に並べ、末尾に改行を付けません。
+
+数千段の入れ子は、YAML parserが先に読むのをやめるので、ブラウザと同じく`PARSE_LIMIT_EXCEEDED`ではなく`INVALID_YAML`になります。
+
+literalのTEXTは、JSONと同じくcompile時に解析してtyped literalにします。
+
+## 生成物の依存
+
+生成するcoreは、必要なprojectに限って次のpackageを読み込み、adapterが生成する`package.json`の`dependencies`に加えます。どちらも使わないprojectの依存は変わりません。
+
+| package | 加える条件 |
+| --- | --- |
+| `@kubohiroya/turbowarp-yaml-json` | リクエスト時にYAMLを解析する、または`to YAML`を使う |
+| `@kubohiroya/turbowarp-named-functions` | `define schema`または`commit schema`を使う |
+
+`@kubohiroya/turbowarp-named-functions`は`engines`にNode 24以上を宣言しています。生成するFirebase FunctionsはNode 22なので、`npm install`が`EBADENGINE`の警告を出しますが、使う2つの関数はNode 22で動きます。`engine-strict`を有効にしている環境ではinstallが止まります。
 
 ## 出力
 
@@ -142,6 +172,7 @@ grammar IDは`tw-structured-path@1`です。compiler自身が次のliteral gramm
 runtime helperとgenerated coreは、次のcodeをHTTP status 422の`IrRuntimeError`として返します。responseは`{"error":{"code":"..."}}`だけで、名前、path、入力値を含めません。
 
 - `INVALID_JSON`
+- `INVALID_YAML`
 - `INVALID_NAME`
 - `DATA_NOT_FOUND`
 - `INVALID_PATH`（malformed IR防御。正常なgenerated codeでは発生しない）
@@ -151,6 +182,9 @@ runtime helperとgenerated coreは、次のcodeをHTTP status 422の`IrRuntimeEr
 - `ITERATION_LIMIT_EXCEEDED`
 - `ITERATION_CONTEXT_REQUIRED`（adapter側防御用）
 - `PARSE_LIMIT_EXCEEDED`
+- `INVALID_SCHEMA`
+- `SCHEMA_NOT_FOUND`
+- `SCHEMA_VALIDATION_FAILED`
 
 ## compile時に止まるもの
 
@@ -162,10 +196,10 @@ runtime helperとgenerated coreは、次のcodeをHTTP status 422の`IrRuntimeEr
 | rootの`delete`による`INVALID_PATH` | `TW2_STRUCTURED_INVALID_PATH` | rootのpathはliteralで分かる |
 | `ITERATION_CONTEXT_REQUIRED` | `TW2_ITERATION_CONTEXT_REQUIRED` | loopはIRで字句的に決まる |
 | literalのNAMEによる`INVALID_NAME` | `TW2_STRUCTURED_INVALID_NAME` | 空のliteralは分かる |
-| literalのTEXTによる`INVALID_JSON`、`PARSE_LIMIT_EXCEEDED` | `TW2_STRUCTURED_INVALID_LITERAL` | literalのTEXTはcompile時に解析する |
+| literalのTEXTによる`INVALID_JSON`、`INVALID_YAML`、`PARSE_LIMIT_EXCEEDED` | `TW2_STRUCTURED_INVALID_LITERAL` | literalのTEXTはcompile時に解析する |
 | literalのVALUEによる`INVALID_JSON` | `TW2_STRUCTURED_INVALID_LITERAL` | literalのVALUEはcompile時に解析する |
 | literalのINDEX、A、Bが0以上の整数でないことによる`INDEX_OUT_OF_RANGE` | `TW2_STRUCTURED_INVALID_INDEX` | どの配列にもない番号だと分かる |
-| 段階2・3のoperation | `TW2_UNSUPPORTED_OPERATION` | 段階1ではloweringしない |
+| literalのSchema、id、版、`EXTRA`、`PROPERTY`、`TYPE`、`REQUIRED`による`INVALID_SCHEMA` | `TW2_STRUCTURED_INVALID_SCHEMA` | 登録できないと分かる |
 
 動的なNAME、TEXT、VALUE、番号は、ブラウザと同じruntime codeを返します。
 
@@ -174,6 +208,7 @@ runtime helperとgenerated coreは、次のcodeをHTTP status 422の`IrRuntimeEr
 - 数千段の入れ子（Node 24の既定のstackでは8,000段）では、ブラウザのjsonc-parserが再帰の深さで`RangeError`を投げ、Structured Dataのerrorになりません。サーバーは上限どおり`PARSE_LIMIT_EXCEEDED`を返します。
 - request bodyの先頭のBOMは、bodyをtextにする時点で取り除かれます。これは`current request body`の性質で、Structured Dataの解析自体はBOMを`INVALID_JSON`にします。
 - 0.16.2までの版で、1つのblockの入力とblock自身の両方が失敗するとき、返すerror codeがブラウザの最初のerrorと違うことがあります。どちらもstatusは422です。
+- 0.18.0までのブラウザ版は、Schemaの`x-function`の形を確かめません。サーバーは、版にかかわらず不正な`x-function`を`INVALID_SCHEMA`にします。
 - `length`が失敗して返す空文字を`respond with JSON`へ直接渡すと、ブラウザは空のbodyを、サーバーは`""`を返します。
 
 ## 検証
@@ -181,8 +216,10 @@ runtime helperとgenerated coreは、次のcodeをHTTP status 422の`IrRuntimeEr
 - `tests/fixtures/structured-data/semantic-parity.json`は、turbowarp-structured-dataのcommit `6bbb908`（manifestFormatVersion 2）からbyte単位で取り込んだfixtureです。取り込み元とSHA-256は`semantic-parity.source.json`に記録しています。`tests/structured-data-parity.test.ts`は、`cases`と`readCases`をそれぞれ最小のTurboWarp projectにし、frontend、IR validator、generated coreを通して実行します。literalの入力と、request由来の入力の両方で実行します。
 - `tests/structured-data-differential.test.ts`は、公開されたブラウザ版（devDependencyの`@kubohiroya/turbowarp-structured-data/bundle-module`）とサーバーに同じblock列を実行させ、結果または最初のerror codeが一致することを確かめます。error順、上限の境界、JSON構文の端、反復時の写し取りを含みます。
 - `tests/structured-data-failure-mode.test.ts`は、0.18.1のblock列を、公開版のblockが呼ぶ入口とサーバーの両方で実行し、結果が一致することを確かめます。配列を編集するblock、`continue`と`stop`、入れ子の入力、loopを含みます。取り込んだ`collection-parity.json`も実行します。
-- 0.13.1〜0.17.1は、同じtestを各版の公開packageに差し替えて実行し、上の既知の差を除いて一致することを確かめました（0.18.0対応時に1回。CIでは実行しません）。
-- 0.18.0と0.18.1の違いは、Schemaの`x-function`の形を登録時に確かめることだけです。Schemaのblockは未対応なので、変換結果は同じです。
+- `tests/structured-data-yaml-schema.test.ts`は、YAMLとSchemaのblock列を0.18.1のブラウザ版とサーバーの両方で実行し、結果が一致することを確かめます。turbowarp-structured-dataのv0.18.1から取り込んだ`schema-parity.json`も、JSONとYAMLの両方で実行します。対応する0.11.0-rc.1〜0.18.0の19版とも、上の既知の差を除いて一致することを確かめました（対応時に1回。CIでは実行しません）。
+- `scripts/check-target-runtimes.mts`は、両方のpackageを使うrouteを、WranglerとFirebase Emulatorの上で実行します。
+- 0.13.1〜0.17.1は、JSONの同じtestを各版の公開packageに差し替えて実行し、上の既知の差を除いて一致することを確かめました（0.18.0対応時に1回。CIでは実行しません）。
+- 0.18.0と0.18.1の違いは、Schemaの`x-function`の形を登録時に確かめることだけです。
 - `tests/compiler-manifest-artifacts.test.ts`は、installしたpackageのmanifestをregistryへ登録し、33個のserver operationがallowlistと一致することを確かめます。
 
 ## ロールバック

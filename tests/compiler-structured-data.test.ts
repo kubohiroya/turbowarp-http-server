@@ -329,36 +329,28 @@ describe('Structured Data 0.11 lowering', () => {
     ]);
   });
 
-  it('stops each phase 2 and phase 3 block with a per-block diagnostic that names its phase', () => {
-    const context = new StructuredDataLoweringContext();
-    const later = registry.entries.filter(({block: manifestBlock}) =>
-      /yaml|schema/iu.test(manifestBlock.server?.irOperation ?? '')
-    );
-    expect(later.map(({block: manifestBlock}) => manifestBlock.server?.irOperation).sort()).toEqual([
-      'structuredData.addSchemaProperty',
-      'structuredData.beginSchema',
-      'structuredData.commitSchema',
-      'structuredData.defineSchema',
-      'structuredData.deleteSchema',
-      'structuredData.hasSchema',
-      'structuredData.parseJsonWithSchema',
-      'structuredData.parseYaml',
-      'structuredData.parseYamlWithSchema',
-      'structuredData.schemaOf',
-      'structuredData.toYaml'
-    ]);
-    for (const laterEntry of later) {
-      const args = Object.fromEntries(laterEntry.block.arguments.map(({id}) => [id, literal('string', 'x')]));
-      const lowered =
-        laterEntry.block.blockType === 'COMMAND'
-          ? context.lowerStatement(laterEntry, args, source)
-          : context.lowerReporter(laterEntry, args, source);
-      expect(lowered, laterEntry.opcode).toBeUndefined();
-    }
-    expect(context.diagnostics).toHaveLength(later.length);
-    for (const diagnostic of context.diagnostics) {
-      expect(diagnostic.code).toBe('TW2_UNSUPPORTED_OPERATION');
-      expect(diagnostic.message).toMatch(/until phase (2 \(YAML\)|3 \(schema\))\.$/u);
+  it('lowers every server-supported operation, and none of them in the wrong block position', () => {
+    const inputs: Record<string, ExpressionIrV2> = {
+      EXTRA: literal('string', 'reject'), MAX: literal('number', 1), PATH: literal('string', '$.a'), REQUIRED: literal('string', 'optional'),
+      SCHEMA_ID: literal('string', 'a'), TEXT: literal('string', '{}'), TYPE: literal('string', 'null'), VALUE: literal('string', '{}'),
+      VERSION: literal('string', '1.0.0')
+    };
+    for (const manifestEntry of registry.entries.filter(({block: {server}}) => server?.irOperation?.startsWith('structuredData.'))) {
+      const args = Object.fromEntries(manifestEntry.block.arguments.map(({id}) => [id, inputs[id] ?? literal('string', 'x')]));
+      const context = new StructuredDataLoweringContext([], ['loop']);
+      const type = manifestEntry.block.blockType;
+      const lowered = {
+        statement: () => context.lowerStatement(manifestEntry, args, source),
+        reporter: () => context.lowerReporter(manifestEntry, args, source),
+        loop: () => context.lowerForEach(manifestEntry, args, source, () => [])
+      };
+      const position = type === 'COMMAND' ? 'statement' : type === 'LOOP' ? 'loop' : 'reporter';
+      expect(lowered[position](), manifestEntry.opcode).toBeDefined();
+      expect(context.diagnostics).toEqual([]);
+      for (const other of ['statement', 'reporter', 'loop'] as const) {
+        if (other !== position) expect(lowered[other](), manifestEntry.opcode).toBeUndefined();
+      }
+      expect(context.diagnostics.map(({code}) => code)).toEqual(['TW2_UNSUPPORTED_OPERATION', 'TW2_UNSUPPORTED_OPERATION']);
     }
   });
 
@@ -399,12 +391,6 @@ describe('Structured Data frontend routing', () => {
     ]);
     expect(ir.capabilities).toEqual([]);
   });
-
-  it('reports a later-phase command once, at its own block', async () => {
-    const {codes, ir} = await compileProject([block(`${SD}parseYaml`, {NAME: 'doc', TEXT: 'a: 1'}), respondText('unreachable')]);
-    expect(codes).toEqual(['TW2_UNSUPPORTED_OPERATION']);
-    expect(ir.routes).toEqual([]);
-  });
 });
 
 describe('Structured Data IR nodes', () => {
@@ -436,7 +422,7 @@ describe('Structured Data IR nodes', () => {
     expect(() => parseDeployIrV2(withStatement({...set, schemaRef: {}}))).toThrowError(
       expect.objectContaining({code: 'TW2_IR_UNKNOWN_FIELD'})
     );
-    expect(() => parseDeployIrV2(withStatement({...set, value: {...decode(bodyText), format: 'yaml'}}))).toThrowError(
+    expect(() => parseDeployIrV2(withStatement({...set, value: {...decode(bodyText), format: 'toml'}}))).toThrowError(
       expect.objectContaining({code: 'TW2_IR_INVALID_VALUE'})
     );
     expect(() =>

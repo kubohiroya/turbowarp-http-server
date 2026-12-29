@@ -6,14 +6,23 @@ import {
   type ExpressionIrV2,
   type JsonValue,
   type PathSegmentV2,
+  type SchemaReferenceV2,
   type SourceRefV2,
   type StatementIrV2,
   type StructuredAttemptTypeV2,
+  type StructuredDecodeFormatV2,
   type StructuredFailureModeV2
 } from '../ir-v2/types.js';
 import {IrRuntimeError} from '../runtime/error.js';
 import {decodeStructuredJson, parseApplicationJson} from './runtime.js';
 import {parseStructuredDataPath} from './path.js';
+import {
+  assertStructuredSchemaText,
+  STRUCTURED_SCHEMA_ID_PATTERN,
+  STRUCTURED_SCHEMA_PROPERTY_TYPES,
+  STRUCTURED_SCHEMA_VERSION_PATTERN
+} from './schema.js';
+import {decodeStructuredYaml} from './yaml.js';
 
 export type StructuredDataLoweringDiagnosticCode =
   | 'TW2_STRUCTURED_INVALID_LITERAL'
@@ -22,6 +31,7 @@ export type StructuredDataLoweringDiagnosticCode =
   | 'TW2_STRUCTURED_INVALID_PATH'
   | 'TW2_STRUCTURED_INVALID_MAX'
   | 'TW2_STRUCTURED_INVALID_INDEX'
+  | 'TW2_STRUCTURED_INVALID_SCHEMA'
   | 'TW2_STRUCTURED_TYPE_MISMATCH'
   | 'TW2_ITERATION_CONTEXT_REQUIRED'
   | 'TW2_UNSUPPORTED_OPERATION';
@@ -54,20 +64,19 @@ export const STRUCTURED_DATA_FAILURE_FIELD = 'ON_ERROR';
 /** The versions with that setting. In every other one, a failure ends the script. */
 const FAILURE_MODE_VERSIONS: ReadonlySet<string> = new Set(['0.17.0', '0.17.1', '0.18.0', '0.18.1']);
 
-/** Server-supported operations of the manifest that later phases of the named-values design lower. */
-const LATER_PHASE_OPERATIONS: Readonly<Record<string, string>> = {
-  'structuredData.parseYaml': 'phase 2 (YAML)',
-  'structuredData.toYaml': 'phase 2 (YAML)',
-  'structuredData.defineSchema': 'phase 3 (schema)',
-  'structuredData.beginSchema': 'phase 3 (schema)',
-  'structuredData.addSchemaProperty': 'phase 3 (schema)',
-  'structuredData.commitSchema': 'phase 3 (schema)',
-  'structuredData.deleteSchema': 'phase 3 (schema)',
-  'structuredData.hasSchema': 'phase 3 (schema)',
-  'structuredData.schemaOf': 'phase 3 (schema)',
-  'structuredData.parseJsonWithSchema': 'phase 3 (schema)',
-  'structuredData.parseYamlWithSchema': 'phase 3 (schema)'
-};
+type StructuredCommand = Extract<
+  StatementIrV2,
+  {
+    kind:
+      | 'named-value-set'
+      | 'named-value-delete'
+      | 'schema-define'
+      | 'schema-begin'
+      | 'schema-property'
+      | 'schema-commit'
+      | 'schema-delete';
+  }
+>;
 
 export function isStructuredDataEntry(entry: CompilerOpcodeRegistryEntry): boolean {
   return entry.extensionId === STRUCTURED_DATA_EXTENSION_ID;
@@ -97,7 +106,8 @@ export class StructuredDataLoweringContext {
     const value = this.reporterValue(entry, args, sourceRef);
     const onFailure = failureMode(entry, failureField);
     // The reporters of the current iteration cannot fail: a loop around them is checked here.
-    if (value === undefined || onFailure === undefined || args.NAME === undefined && args.PATH === undefined) return value;
+    const canFail = args.NAME !== undefined || args.PATH !== undefined || args.SCHEMA_ID !== undefined;
+    if (value === undefined || onFailure === undefined || !canFail) return value;
     return {kind: 'structured-attempt', valueType: attemptType(value), value, onFailure, sourceRef};
   }
 
@@ -136,6 +146,20 @@ export class StructuredDataLoweringContext {
         const name = this.name(args, sourceRef);
         return name === undefined ? undefined : jsonStringify(namedValue(name, sourceRef), sourceRef);
       }
+      case 'structuredData.toYaml': {
+        const name = this.name(args, sourceRef);
+        if (name === undefined) return undefined;
+        return {kind: 'yaml-stringify', valueType: 'string', value: namedValue(name, sourceRef), sourceRef};
+      }
+      case 'structuredData.schemaOf': {
+        const name = this.name(args, sourceRef);
+        if (name === undefined) return undefined;
+        return jsonStringify({kind: 'named-value-schema', valueType: 'json-object', name, sourceRef}, sourceRef);
+      }
+      case 'structuredData.hasSchema': {
+        const reference = this.schemaReference(args, sourceRef);
+        return reference === undefined ? undefined : {kind: 'schema-exists', valueType: 'boolean', ...reference, sourceRef};
+      }
       case 'structuredData.get':
       case 'structuredData.getText':
       case 'structuredData.has':
@@ -156,7 +180,7 @@ export class StructuredDataLoweringContext {
         return {kind: 'json-length', valueType: 'number', root, path, sourceRef};
       }
       default:
-        return this.notLowered(operation, sourceRef);
+        return this.unsupported(operation, sourceRef);
     }
   }
 
@@ -175,18 +199,56 @@ export class StructuredDataLoweringContext {
     entry: CompilerOpcodeRegistryEntry,
     args: StructuredDataArguments,
     sourceRef: SourceRefV2
-  ): Extract<StatementIrV2, {kind: 'named-value-set' | 'named-value-delete'}> | undefined {
+  ): StructuredCommand | undefined {
     const operation = this.operation(entry, sourceRef);
     if (operation === undefined) return undefined;
     switch (operation) {
-      case 'structuredData.parseJson': {
+      case 'structuredData.parseJson':
+      case 'structuredData.parseYaml': {
         // The browser decodes TEXT before it checks NAME, so the TEXT diagnostic comes first.
         const text = args.TEXT;
         if (text === undefined) return this.missingArgument('TEXT', sourceRef);
-        const value = this.decodeText(text, inputSource(sourceRef, 'TEXT'));
+        const format = operation === 'structuredData.parseYaml' ? 'yaml' : 'json';
+        const value = this.decodeText(text, inputSource(sourceRef, 'TEXT'), format);
         const name = this.name(args, sourceRef);
         if (value === undefined || name === undefined) return undefined;
         return {kind: 'named-value-set', name, value, schema: 'drop', sourceRef};
+      }
+      case 'structuredData.parseJsonWithSchema':
+      case 'structuredData.parseYamlWithSchema': {
+        const schema = this.schemaReference(args, sourceRef);
+        const name = this.name(args, sourceRef);
+        if (args.TEXT === undefined) return this.missingArgument('TEXT', sourceRef);
+        const format = operation === 'structuredData.parseYamlWithSchema' ? 'yaml' : 'json';
+        const value = this.decodeText(args.TEXT, inputSource(sourceRef, 'TEXT'), format);
+        if (schema === undefined || name === undefined || value === undefined) return undefined;
+        return {kind: 'named-value-set', name, value, schema, sourceRef};
+      }
+      case 'structuredData.defineSchema': {
+        const reference = this.schemaReference(args, sourceRef);
+        const text = this.schemaInput(args, 'TEXT', isSchemaText, 'a JSON Schema document of the supported subset', sourceRef);
+        if (reference === undefined || text === undefined) return undefined;
+        return {kind: 'schema-define', ...reference, text, sourceRef};
+      }
+      case 'structuredData.beginSchema': {
+        const reference = this.schemaReference(args, sourceRef);
+        const extra = this.schemaInput(args, 'EXTRA', oneOf(['allow', 'reject']), 'allow or reject', sourceRef);
+        if (reference === undefined || extra === undefined) return undefined;
+        return {kind: 'schema-begin', ...reference, extra, sourceRef};
+      }
+      case 'structuredData.addSchemaProperty': {
+        const property = this.schemaInput(args, 'PROPERTY', (text) => text !== '', 'a property name', sourceRef);
+        const types = STRUCTURED_SCHEMA_PROPERTY_TYPES;
+        const type = this.schemaInput(args, 'TYPE', oneOf(types), `one of ${types.join(', ')}`, sourceRef);
+        const required = this.schemaInput(args, 'REQUIRED', oneOf(['required', 'optional']), 'required or optional', sourceRef);
+        if (property === undefined || type === undefined || required === undefined) return undefined;
+        return {kind: 'schema-property', property, type, required, sourceRef};
+      }
+      case 'structuredData.commitSchema':
+        return {kind: 'schema-commit', sourceRef};
+      case 'structuredData.deleteSchema': {
+        const reference = this.schemaReference(args, sourceRef);
+        return reference === undefined ? undefined : {kind: 'schema-delete', ...reference, sourceRef};
       }
       case 'structuredData.set': {
         const name = this.name(args, sourceRef);
@@ -281,7 +343,7 @@ export class StructuredDataLoweringContext {
         return name === undefined ? undefined : {kind: 'named-value-delete', name, sourceRef};
       }
       default:
-        return this.notLowered(operation, sourceRef);
+        return this.unsupported(operation, sourceRef);
     }
   }
 
@@ -294,7 +356,7 @@ export class StructuredDataLoweringContext {
   ): StatementIrV2 | undefined {
     const operation = this.operation(entry, sourceRef);
     if (operation !== 'structuredData.forEach') {
-      if (operation !== undefined) this.notLowered(operation, sourceRef);
+      if (operation !== undefined) this.unsupported(operation, sourceRef);
       return undefined;
     }
     const name = this.name(args, sourceRef);
@@ -325,6 +387,39 @@ export class StructuredDataLoweringContext {
     sourceRef: SourceRefV2
   ): Extract<StatementIrV2, {kind: 'named-value-set'}> {
     return {kind: 'named-value-set', name, value, schema: 'keep', sourceRef};
+  }
+
+  private schemaReference(args: StructuredDataArguments, sourceRef: SourceRefV2): SchemaReferenceV2 | undefined {
+    const matches = (pattern: RegExp) => (text: string) => pattern.test(text);
+    const id = this.schemaInput(
+      args, 'SCHEMA_ID', matches(STRUCTURED_SCHEMA_ID_PATTERN),
+      'a lowercase letter followed by up to 127 lowercase letters, digits, dots, or hyphens', sourceRef
+    );
+    const version = this.schemaInput(
+      args, 'VERSION', matches(STRUCTURED_SCHEMA_VERSION_PATTERN), 'a complete Semantic Version such as 1.0.0', sourceRef
+    );
+    return id === undefined || version === undefined ? undefined : {id, version};
+  }
+
+  /** A schema input may be any expression; a literal that the browser would refuse is known to fail. */
+  private schemaInput(
+    args: StructuredDataArguments,
+    input: string,
+    accepts: (trimmed: string) => boolean,
+    expected: string,
+    sourceRef: SourceRefV2
+  ): ExpressionIrV2 | undefined {
+    const value = args[input];
+    if (value === undefined) return this.missingArgument(input, sourceRef);
+    if (!isLiteralText(value) || accepts(value.value.trim())) return value;
+    this.report(
+      'TW2_STRUCTURED_INVALID_SCHEMA',
+      `Structured Data ${input} must be ${expected}.`,
+      'The browser extension rejects any other value with INVALID_SCHEMA.',
+      'Correct the literal, or read the value from the request.',
+      inputSource(sourceRef, input)
+    );
+    return undefined;
   }
 
   /** An index may be any expression; a literal that no array has is known to fail. */
@@ -394,23 +489,27 @@ export class StructuredDataLoweringContext {
   }
 
   /** Text the browser reads with its codec: a literal is decoded now with the codec limits, anything else at runtime. */
-  private decodeText(expression: ExpressionIrV2, sourceRef: SourceRefV2): ExpressionIrV2 | undefined {
+  private decodeText(
+    expression: ExpressionIrV2,
+    sourceRef: SourceRefV2,
+    format: StructuredDecodeFormatV2 = 'json'
+  ): ExpressionIrV2 | undefined {
     if (!isLiteralText(expression)) {
-      return {kind: 'structured-decode', valueType: JSON_VALUE_TYPE_V2, format: 'json', text: expression, sourceRef};
+      return {kind: 'structured-decode', valueType: JSON_VALUE_TYPE_V2, format, text: expression, sourceRef};
     }
     try {
-      const value = decodeStructuredJson(expression.value);
+      const value = format === 'yaml' ? decodeStructuredYaml(expression.value) : decodeStructuredJson(expression.value);
       return literal(jsonLiteralType(value), value, sourceRef);
     } catch (error) {
       if (!(error instanceof IrRuntimeError)) throw error;
       const overLimit = error.code === 'PARSE_LIMIT_EXCEEDED';
       this.report(
         'TW2_STRUCTURED_INVALID_LITERAL',
-        overLimit ? 'Structured Data JSON literal exceeds the parse limits.' : 'Structured Data JSON literal is invalid.',
+        `Structured Data ${format.toUpperCase()} literal ${overLimit ? 'exceeds the parse limits' : 'is invalid'}.`,
         overLimit
           ? 'The browser codec rejects text over 256 KiB, deeper than 64 levels, or with more than 50,000 values.'
-          : 'Literal JSON is validated during compilation instead of deferring a known failure to runtime.',
-        overLimit ? 'Shrink the literal or read the text from the request.' : 'Provide valid JSON text.',
+          : 'Literal text is validated during compilation instead of deferring a known failure to runtime.',
+        overLimit ? 'Shrink the literal or read the text from the request.' : `Provide valid ${format.toUpperCase()} text.`,
         sourceRef
       );
       return undefined;
@@ -502,23 +601,10 @@ export class StructuredDataLoweringContext {
     );
   }
 
-  /** An allowlisted operation this phase does not lower, or one used in the wrong block position. */
-  private notLowered(operation: string, sourceRef: SourceRefV2): undefined {
-    const phase = LATER_PHASE_OPERATIONS[operation];
-    if (phase === undefined) return this.unsupported(operation, sourceRef);
-    this.report(
-      'TW2_UNSUPPORTED_OPERATION',
-      `Structured Data operation ${operation} is not lowered for the server until ${phase}.`,
-      `Phase 1 lowers only the JSON operations; ${phase} of the named-values design adds this one, and the compiler never substitutes a similar operation.`,
-      'Run this block in the browser or through the WebSocket bridge, or remove it from the HTTP handler.',
-      sourceRef
-    );
-  }
-
   private unsupported(operation: string, sourceRef: SourceRefV2): undefined {
     this.report(
       'TW2_UNSUPPORTED_OPERATION',
-      `Structured Data operation is not supported by this lowering phase: ${operation}`,
+      `Structured Data operation is not supported here: ${operation}`,
       'Only compiler-allowlisted operations from a verified locked manifest version may be lowered.',
       'Lock a verified Structured Data version and use its blocks.',
       sourceRef
@@ -533,6 +619,19 @@ export class StructuredDataLoweringContext {
     sourceRef: SourceRefV2
   ): void {
     this.diagnostics.push({severity: 'error', code, message, reason, suggestion, sourceRef});
+  }
+}
+
+function oneOf(values: readonly string[]): (text: string) => boolean {
+  return (text) => values.includes(text);
+}
+
+function isSchemaText(text: string): boolean {
+  try {
+    assertStructuredSchemaText(text);
+    return true;
+  } catch {
+    return false;
   }
 }
 
