@@ -11,6 +11,7 @@ import {
   type StatementIrV2
 } from './ir-v2/types.js';
 import type {CompilerOpcodeRegistry, CompilerOpcodeRegistryEntry} from './manifest/types.js';
+import {readRouteGuard} from './route-guard.js';
 import {isKvsEntry, KvsLoweringContext} from './kvs/lowering.js';
 import {lowerNamedBodyResponse, type NamedBodyArguments} from './named-body/lowering.js';
 import {isStructuredDataEntry, STRUCTURED_DATA_FAILURE_FIELD, StructuredDataLoweringContext} from './structured-data/lowering.js';
@@ -22,7 +23,6 @@ export const DEFAULT_APPLICATION_NAME = 'turbowarp-worker';
 const PREFIX = `${extensionConfig.id}_`;
 const HAT_OPCODE = `${PREFIX}whenHttpRequestReceived`;
 const NAMED_RESPONSE_OPCODE = `${PREFIX}respondWithNamedBody`;
-const METHODS = new Set<HttpMethodV2>(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 
 interface ScratchProject {
   targets?: unknown;
@@ -100,7 +100,7 @@ export function compileTurboWarpProjectV2(
       const first = blocks[firstId];
       const route =
         first?.opcode === 'control_if'
-          ? compileMethodGuard(context, firstId, path, hatSource, routes.length, structured)
+          ? compileRouteGuard(context, firstId, path, hatSource, routes.length, structured)
           : compileRouteBody(context, firstId, 'ALL', path, hatSource, routes.length, structured);
       if (route !== null) routes.push(route);
     }
@@ -127,7 +127,7 @@ export function compileTurboWarpProjectV2(
   };
 }
 
-function compileMethodGuard(
+function compileRouteGuard(
   context: FrontendContext,
   guardId: string,
   path: string,
@@ -140,12 +140,12 @@ function compileMethodGuard(
   const inputs = inputMap(guard.inputs);
   const conditionId = inputBlockId(inputs.CONDITION);
   const bodyId = inputBlockId(inputs.SUBSTACK);
-  const method = conditionId === null ? null : readMethodCondition(context.blocks, conditionId);
-  if (method === null || bodyId === null) {
+  const route = conditionId === null ? null : readRouteGuard(context.blocks, conditionId);
+  if (route === null || bodyId === null) {
     report(
       context,
       'TW2_UNSUPPORTED_GUARD',
-      'Top-level control_if must compare current HTTP method with GET, POST, PUT, PATCH, DELETE, or OPTIONS.',
+      'Top-level control_if must compare current HTTP method with GET, POST, PUT, PATCH, DELETE, or OPTIONS, optionally joined by "and" with current request path = a lower-case literal path.',
       sourceRef(context, guardId, 'control_if')
     );
     return null;
@@ -154,12 +154,12 @@ function compileMethodGuard(
     report(
       context,
       'TW2_UNSUPPORTED_CONTROL_FLOW',
-      'A method guard must be the only command after the HTTP request hat.',
+      'A route guard must be the only command after the HTTP request hat.',
       sourceRef(context, guardId, 'control_if')
     );
     return null;
   }
-  return compileRouteBody(context, bodyId, method, path, hatSource, routeIndex, structured);
+  return compileRouteBody(context, bodyId, route.method, route.path ?? path, hatSource, routeIndex, structured);
 }
 
 function compileRouteBody(
@@ -442,23 +442,6 @@ function compileManifestArguments(
     args[argument.id] = expression;
   }
   return args;
-}
-
-function readMethodCondition(blocks: BlockMap, id: string): HttpMethodV2 | null {
-  const condition = blocks[id];
-  if (condition?.opcode !== 'operator_equals') return null;
-  const inputs = inputMap(condition.inputs);
-  for (const [reporterInput, literalInput] of [
-    [inputs.OPERAND1, inputs.OPERAND2],
-    [inputs.OPERAND2, inputs.OPERAND1]
-  ]) {
-    const reporterId = inputBlockId(reporterInput);
-    const reporter = reporterId === null ? undefined : blocks[reporterId];
-    if (reporter?.opcode !== `${PREFIX}currentHttpMethod`) continue;
-    const method = literalValue(literalInput).toUpperCase() as HttpMethodV2;
-    if (METHODS.has(method)) return method;
-  }
-  return null;
 }
 
 function namedArguments(inputs: Record<string, unknown>, source: SourceRefV2): NamedBodyArguments {
