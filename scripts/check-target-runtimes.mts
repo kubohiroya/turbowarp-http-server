@@ -16,6 +16,7 @@ const root = resolve('.');
 const binaries = {
   firebase: resolve('node_modules/.bin/firebase'),
   tsc: resolve('node_modules/.bin/tsc'),
+  tsx: resolve('node_modules/.bin/tsx'),
   wrangler: resolve('node_modules/.bin/wrangler')
 };
 const requestedTarget = process.argv[2];
@@ -38,34 +39,109 @@ for (const target of targets) {
   } finally {
     await rm(directory, {recursive: true, force: true});
   }
+  if (target === 'cloudflare-workers') await checkMessageBoard();
 }
 
 async function checkCloudflare(directory: string): Promise<void> {
+  await prepareWorker(directory, 'target-runtime-db');
+  await withWorker(directory, exerciseRoutes);
+}
+
+/** The way a person goes from the SB3 file to a running application, short of the deployment itself. */
+async function checkMessageBoard(): Promise<void> {
+  const directory = await mkdtemp(join(tmpdir(), 'tw-message-board-runtime-'));
+  try {
+    await execute(
+      binaries.tsx,
+      [
+        'src/cli.ts', 'compile',
+        '--input', 'samples/message-board.sb3',
+        '--output', directory,
+        '--name', 'message-board',
+        '--target', 'cloudflare-workers'
+      ],
+      root
+    );
+    await prepareWorker(directory, 'message-board-db');
+    await withWorker(directory, exerciseMessageBoard);
+    // Posts are in the database, not in the memory of the Worker.
+    await withWorker(directory, async (origin) => expectPosts(await readBoard(origin), 12));
+    console.log('cloudflare-workers: message board sample passed');
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+}
+
+async function exerciseMessageBoard(origin: string): Promise<void> {
+  const post = async (body: string): Promise<number> => (await fetch(`${origin}/posts`, {method: 'POST', body})).status;
+  const message = (text: string): string => JSON.stringify({name: '花子', message: text});
+  const expectStatus = (received: number, expected: number, what: string): void => {
+    if (received !== expected) throw new Error(`${what} returned ${received}, not ${expected}.`);
+  };
+
+  expectPosts(await readBoard(origin), 0);
+  expectStatus(await post(message('こんにちは')), 201, 'The first post');
+  expectStatus(await post(message('<script>alert(1)</script>')), 201, 'A post with HTML');
+  expectStatus(await post(message('x'.repeat(241))), 400, 'A post that is too long');
+  expectStatus(await post('no JSON'), 400, 'A post without JSON');
+  const page = await readBoard(origin);
+  expectPosts(page, 2);
+  if (!page.includes('<li><strong>花子</strong> こんにちは</li><li><strong>花子</strong> &lt;script&gt;alert(1)&lt;/script&gt;</li>')) {
+    throw new Error(`The board does not show the posts in order and as text: ${page}`);
+  }
+
+  const together = await Promise.all(Array.from({length: 10}, (_, index) => post(message(String(index)))));
+  for (const status of together) expectStatus(status, 201, 'One of ten posts at the same time');
+  expectPosts(await readBoard(origin), 12);
+}
+
+async function readBoard(origin: string): Promise<string> {
+  const response = await fetch(origin);
+  const page = await response.text();
+  if (response.status !== 200) throw new Error(`The board returned ${response.status}: ${page}`);
+  return page;
+}
+
+function expectPosts(page: string, count: number): void {
+  const items = page.split('<li>').length - 1;
+  if (items !== count || !page.includes(`<p>${count} / 40 件</p>`)) {
+    throw new Error(`The board shows ${items} posts, not ${count}: ${page}`);
+  }
+}
+
+async function prepareWorker(directory: string, database: string): Promise<void> {
   await symlink(resolve('node_modules'), join(directory, 'node_modules'));
   await execute(binaries.tsc, ['--project', join(directory, 'tsconfig.json')], root);
-  const environment = {
-    ...process.env,
-    CI: 'true',
-    WRANGLER_LOG_PATH: join(directory, 'wrangler.log')
-  };
   await execute(
     binaries.wrangler,
-    ['d1', 'execute', 'target-runtime-db', '--local', '--file=migrations/0001_init.sql'],
+    ['d1', 'migrations', 'apply', database, '--local'],
     directory,
-    environment
+    wranglerEnvironment(directory)
   );
+}
+
+function wranglerEnvironment(directory: string): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    CI: 'true',
+    WRANGLER_LOG_PATH: join(directory, 'wrangler.log'),
+    WRANGLER_SEND_METRICS: 'false'
+  };
+}
+
+async function withWorker(directory: string, exercise: (origin: string) => Promise<void>): Promise<void> {
   const port = await freePort();
   const server = start(
     binaries.wrangler,
     ['dev', '--local', '--ip', '127.0.0.1', '--port', String(port)],
     directory,
-    environment
+    wranglerEnvironment(directory)
   );
   try {
     const origin = `http://127.0.0.1:${port}`;
     await waitForServer(origin, server);
     try {
-      await exerciseRoutes(origin);
+      await exercise(origin);
     } catch (error) {
       throw new Error(`${String(error)}\nRuntime output:\n${runtimeOutput(server)}`);
     }

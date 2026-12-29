@@ -22,3 +22,18 @@ jobs:
           run_install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+
+  # Runs generated applications in workerd, the runtime of Cloudflare Workers. It needs no account.
+  cloudflare-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:conformance:target-runtime cloudflare-workers

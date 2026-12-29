@@ -14,6 +14,8 @@ pnpm test:conformance:target-runtime
 
 通常の`pnpm test`と`pnpm check`には決定的に実行できる全layerが含まれます。target layerは生成Cloudflare／Firebase projectの実typecheckまで実行し、cloud account、Emulator、課金resourceは使用しません。`test:conformance:target-runtime`は独立した明示実行用smoke testで、生成projectをWrangler local runtimeとFirebase Emulator Suiteで起動し、record作成とbinary object保存をHTTP経由で検証します。cloud credentialや課金resourceは使用しませんが、Firebase Emulatorの初回実行ではemulator binaryのdownloadが必要な場合があります。個別実行は末尾に`cloudflare-workers`または`firebase-functions`を指定します。
 
+`cloudflare-workers`では、続けて`samples/message-board.sb3`をCLIで変換し、migrationを適用してWrangler local runtimeで動かします。投稿、検査、escape、同時の投稿、再起動後も投稿が残ることをHTTP経由で確かめます。CIは`cloudflare-workers`だけを`cloudflare-runtime` jobで毎回実行します。`firebase-functions`は手元で実行します。
+
 ## fixture version 1
 
 正本schemaは[`schemas/ir-v2-conformance-fixture.schema.json`](../schemas/ir-v2-conformance-fixture.schema.json)です。fixtureは`fixtureVersion: 1`、安定した`id`、`layer`を必須とします。互換性を壊すfield変更はversionを上げ、同じversionで既存goldenの意味を変更しません。
