@@ -98,7 +98,7 @@ export const KNOWN_SERVER_OPERATIONS: Readonly<Record<string, ServerOperationSig
   'structuredData.forEach': signature(
     'forEachAtPath',
     'LOOP',
-    [{id: 'MAX', type: NUMBER, staticLiteral: true, minimum: 1, maximum: 1000}, nameArgument(), pathArgument()],
+    [{id: 'MAX', type: NUMBER, staticLiteral: true, minimum: 1}, nameArgument(), pathArgument()],
     'void',
     'control'
   ),
@@ -168,7 +168,7 @@ export function validateServerOperationHint(block: CompilerManifestBlock): void 
   const actual = {
     opcode: block.opcode,
     blockType: block.blockType,
-    arguments: block.arguments,
+    arguments: operation === 'structuredData.forEach' ? withoutMaximum(block.arguments) : block.arguments,
     resultType: block.resultType,
     effect: block.effect,
     immutable: block.immutable
@@ -176,6 +176,16 @@ export function validateServerOperationHint(block: CompilerManifestBlock): void 
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     operationMismatch(block, operation, 'block signature does not match the compiler allowlist');
   }
+}
+
+/** Structured Data up to 0.17 declares a maximum of 1000 for MAX. The compiler does not enforce it. */
+function withoutMaximum(argumentsValue: readonly CompilerManifestArgument[]): CompilerManifestArgument[] {
+  return argumentsValue.map((argument) => {
+    if (argument.id !== 'MAX') return argument;
+    const rest = {...argument};
+    delete rest.maximum;
+    return rest;
+  });
 }
 
 function signature(

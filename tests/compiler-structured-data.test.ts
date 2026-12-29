@@ -226,7 +226,7 @@ describe('Structured Data 0.11 lowering', () => {
     expect(
       context.lowerForEach(
         entry('structuredData.forEach'),
-        {NAME: name, PATH: literal('string', '$'), MAX: literal('number', 1001)},
+        {NAME: name, PATH: literal('string', '$'), MAX: literal('number', 0)},
         source,
         () => []
       )
@@ -237,6 +237,41 @@ describe('Structured Data 0.11 lowering', () => {
       ['TW2_STRUCTURED_INVALID_PATH', 'PATH'],
       ['TW2_STRUCTURED_INVALID_MAX', 'MAX']
     ]);
+  });
+
+  it('takes any whole number of 1 or more for MAX', () => {
+    const lower = (max: number) => {
+      const context = new StructuredDataLoweringContext();
+      const statement = context.lowerForEach(
+        entry('structuredData.forEach'),
+        {NAME: name, PATH: literal('string', '$'), MAX: literal('number', max)},
+        source,
+        () => []
+      );
+      return statement?.kind === 'json-for-each' ? statement.maxIterations : context.diagnostics.map(({code}) => code);
+    };
+    expect([1, 1000, 1001, 5000].map(lower)).toEqual([1, 1000, 1001, 5000]);
+    for (const max of [0, -1, 1.5]) expect(lower(max)).toEqual(['TW2_STRUCTURED_INVALID_MAX']);
+  });
+
+  it('accepts a for-each of more than 1000 items within the work budget', () => {
+    const loop = (maxIterations: number): DeployIrV2 =>
+      namedValueIr([
+        {
+          kind: 'json-for-each',
+          loopId: 'loop',
+          root: read(name),
+          path: [],
+          maxIterations,
+          body: [{kind: 'set-status', status: 200}]
+        },
+        respond(literal('string', 'ok'))
+      ]);
+    expect(parseDeployIrV2(JSON.parse(JSON.stringify(loop(5000))))).toMatchObject({version: 2});
+    expect(validateDeployIrV2Subset(loop(5000))).toEqual([]);
+    expect(validateDeployIrV2Subset(loop(20_000)).map(({code}) => code)).toEqual(['TW2_WORK_BUDGET_EXCEEDED']);
+    const items = Array.from({length: 5000}, (_, index) => index);
+    expect(structuredIterationEntries(items, [], 5000)).toHaveLength(5000);
   });
 
   it('iterates a named value and binds current reporters to the nearest lexical loop', () => {

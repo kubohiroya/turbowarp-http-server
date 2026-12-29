@@ -155,6 +155,30 @@ describe('compiler extension manifest registry', () => {
     );
   });
 
+  it('accepts a for-each with or without a declared maximum for MAX', async () => {
+    const source = await readFile(`${fixtureDirectory}/structured-data.json`, 'utf8');
+    const undeclared = source.replace(/,\s*"maximum": 1000/, '');
+    expect(undeclared).not.toBe(source);
+    for (const text of [source, undeclared]) {
+      const manifest = parseCompilerExtensionManifestJson(text);
+      const registry = buildCompilerOpcodeRegistry([
+        {
+          manifest,
+          exactIntegrity: manifestIntegrity(text),
+          lock: {
+            extensionId: manifest.id,
+            packageName: '@kubohiroya/turbowarp-structured-data',
+            packageVersion: '0.11.0-rc.1',
+            manifestFormatVersion: 2,
+            integrity: manifestIntegrity(text),
+            source: {kind: 'bundled', id: 'test'}
+          }
+        }
+      ]);
+      expect(resolveCompilerProjectOpcode(registry, 'kubohiroyastructureddata_forEachAtPath')).toBeDefined();
+    }
+  });
+
   it('rejects a Structured Data 0.4.0 manifest instead of falling back to its JSON-text API', () => {
     // The 0.4.0 blocks took JSON text and returned JSON text; 0.11 reuses the operation IDs for named
     // values, so the allowlist cannot hold both and the old signature no longer matches.

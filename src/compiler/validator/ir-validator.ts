@@ -292,16 +292,18 @@ function analyzeStatement(
         );
       }
     }
-    const minimum = statement.kind === 'json-for-each' ? 1 : 0;
+    // The project chooses the bound of a for-each; the route work budget still applies to it.
+    const [minimum, maximum] =
+      statement.kind === 'json-for-each' ? [1, Number.MAX_SAFE_INTEGER] : [0, context.policy.maxLoopIterations];
     if (
       !Number.isSafeInteger(statement.maxIterations) ||
       statement.maxIterations < minimum ||
-      statement.maxIterations > context.policy.maxLoopIterations
+      statement.maxIterations > maximum
     ) {
       report(
         context,
         'TW2_LOOP_BOUND_INVALID',
-        `Loop maxIterations must be an integer from ${minimum} to ${context.policy.maxLoopIterations}.`,
+        `Loop maxIterations must be an integer from ${minimum} to ${maximum}.`,
         'Server loops require a statically proven finite bound.',
         'Use a literal bound within the supported range.',
         statement.sourceRef

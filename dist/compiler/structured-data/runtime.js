@@ -186,8 +186,8 @@ export function jsonLengthAtPath(root, path) {
     return value.length;
 }
 export function structuredIterationEntries(root, path, maximum) {
-    if (!Number.isInteger(maximum) || maximum < 1 || maximum > 1000) {
-        runtimeError('ITERATION_LIMIT_EXCEEDED', 'Maximum must be from 1 to 1000.');
+    if (!Number.isSafeInteger(maximum) || maximum < 1) {
+        runtimeError('ITERATION_LIMIT_EXCEEDED', 'Maximum must be an integer of 1 or more.');
     }
     const value = getJsonAtPath(root, path);
     const entries = Array.isArray(value)

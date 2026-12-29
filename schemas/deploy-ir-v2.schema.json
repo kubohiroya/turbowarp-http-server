@@ -790,7 +790,7 @@
         "loopId": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
         "root": {"$ref": "#/$defs/expression"},
         "path": {"$ref": "#/$defs/path"},
-        "maxIterations": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "maxIterations": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
         "body": {"type": "array", "items": {"$ref": "#/$defs/statement"}},
         "sourceRef": {"$ref": "#/$defs/sourceRef"}
       }
