@@ -1,3 +1,4 @@
+import { STRUCTURED_ATTEMPT_NUMBER_V2 } from '../ir-v2/types.js';
 import { DEFAULT_COMPILER_FEATURE_FLAGS } from '../feature-flags.js';
 import { DEFAULT_SERVER_SUBSET_POLICY } from './types.js';
 import { BinaryBodyLifetimeTracker } from './resource-lifetime.js';
@@ -265,12 +266,31 @@ function validateExpression(expression, bindings, context) {
         expression.kind === 'json-has' ||
         expression.kind === 'json-delete' ||
         expression.kind === 'json-keys' ||
-        expression.kind === 'json-length') {
+        expression.kind === 'json-length' ||
+        expression.kind === 'json-type') {
         requireJsonValue(validateExpression(expression.root, bindings, context), context, expression.sourceRef, 'Structured Data root');
     }
     if (expression.kind === 'json-set') {
         requireJsonValue(validateExpression(expression.root, bindings, context), context, expression.sourceRef, 'Structured Data root');
         requireJsonValue(validateExpression(expression.value, bindings, context), context, expression.sourceRef, 'Structured Data replacement');
+    }
+    if (expression.kind === 'json-copy' || expression.kind === 'json-insert' || expression.kind === 'json-swap') {
+        if (expression.kind !== 'json-swap') {
+            requireJsonValue(validateExpression(expression.value, bindings, context), context, expression.sourceRef, 'Structured Data item');
+        }
+        requireJsonValue(validateExpression(expression.root, bindings, context), context, expression.sourceRef, 'Structured Data root');
+        const positions = expression.kind === 'json-swap'
+            ? [expression.a, expression.b]
+            : expression.kind === 'json-insert' && expression.index !== undefined
+                ? [expression.index]
+                : [];
+        for (const position of positions) {
+            requireScratchScalar(validateExpression(position, bindings, context), context, expression.sourceRef, 'Structured Data indexes');
+        }
+    }
+    if (expression.kind === 'structured-attempt') {
+        const type = validateExpression(expression.value, bindings, context);
+        requireValueType(type === 'number' ? STRUCTURED_ATTEMPT_NUMBER_V2 : type, expression.valueType, context, expression.sourceRef, 'Structured Data block');
     }
     if (expression.kind === 'named-value' || expression.kind === 'named-value-exists') {
         requireScratchScalar(validateExpression(expression.name, bindings, context), context, expression.sourceRef, 'Structured Data names');
@@ -430,7 +450,8 @@ function expressionWork(expression, limit) {
         expression.kind === 'json-has' ||
         expression.kind === 'json-delete' ||
         expression.kind === 'json-keys' ||
-        expression.kind === 'json-length') {
+        expression.kind === 'json-length' ||
+        expression.kind === 'json-type') {
         return saturatedAdd(1, expressionWork(expression.root, limit), limit);
     }
     if (expression.kind === 'json-set') {
@@ -441,6 +462,17 @@ function expressionWork(expression, limit) {
     }
     if (expression.kind === 'structured-decode')
         return saturatedAdd(1, expressionWork(expression.text, limit), limit);
+    if (expression.kind === 'json-copy' || expression.kind === 'json-insert' || expression.kind === 'json-swap') {
+        const inputs = expression.kind === 'json-swap'
+            ? [expression.a, expression.b]
+            : expression.kind === 'json-insert' && expression.index !== undefined
+                ? [expression.value, expression.index]
+                : [expression.value];
+        return inputs.reduce((work, input) => saturatedAdd(work, expressionWork(input, limit), limit), saturatedAdd(1, expressionWork(expression.root, limit), limit));
+    }
+    // The attempt is not work of its own, so that a setting on a block does not use up the budget.
+    if (expression.kind === 'structured-attempt')
+        return expressionWork(expression.value, limit);
     if (expression.kind === 'json-scalar-text')
         return saturatedAdd(1, expressionWork(expression.value, limit), limit);
     return 1;

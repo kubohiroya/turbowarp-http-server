@@ -78,13 +78,13 @@ describe('real extension API manifests', () => {
       .filter((block) => block.server?.supported === true)
       .map((block) => block.server?.irOperation)
       .sort();
-    expect(serverOperations).toHaveLength(28);
+    expect(serverOperations).toHaveLength(33);
     expect(serverOperations).toEqual(
       Object.keys(KNOWN_SERVER_OPERATIONS)
         .filter((operation) => operation.startsWith('structuredData.'))
         .sort()
     );
     // The committed fixture is the same file, byte for byte, so the lock integrity stays meaningful.
-    expect(await readFile('tests/fixtures/compiler-manifests/structured-data.json', 'utf8')).toBe(text);
+    expect(await readFile('tests/fixtures/compiler-manifests/structured-data-0.18.json', 'utf8')).toBe(text);
   });
 });

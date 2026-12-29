@@ -1,0 +1,29 @@
+{
+  "lockVersion": 1,
+  "extensions": [
+    {
+      "extensionId": "kubohiroyaassetcache",
+      "packageName": "@kubohiroya/turbowarp-asset-cache",
+      "packageVersion": "0.1.0",
+      "manifestFormatVersion": 2,
+      "integrity": "sha256-StI16Se8kQtTj3Ev7uIDedIupGLWDQhhrBIzCmCEOQM=",
+      "source": {"kind": "local", "path": "asset-cache.json"}
+    },
+    {
+      "extensionId": "kubohiroyakvs",
+      "packageName": "@kubohiroya/turbowarp-kvs",
+      "packageVersion": "0.1.0",
+      "manifestFormatVersion": 2,
+      "integrity": "sha256-J5lrwrYlhftOXRE9bwaGvKzBtxYtRy5kYujV68tz39Q=",
+      "source": {"kind": "local", "path": "kvs.json"}
+    },
+    {
+      "extensionId": "kubohiroyastructureddata",
+      "packageName": "@kubohiroya/turbowarp-structured-data",
+      "packageVersion": "0.18.0",
+      "manifestFormatVersion": 2,
+      "integrity": "sha256-+ZciChMOSlAW6R8levUa31NGBuOpkYQ+I3rd6AQAqyY=",
+      "source": {"kind": "local", "path": "structured-data-0.18.json"}
+    }
+  ]
+}

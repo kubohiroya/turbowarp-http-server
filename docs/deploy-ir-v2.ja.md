@@ -66,8 +66,15 @@ statementはHTTP response操作、handler-variable操作、Structured Dataの名
 | 式 | `named-value-exists {name}` | boolean。空の名前は`INVALID_NAME` |
 | 式 | `structured-decode {format: 'json', text}` | JSON値。UTF-8で262,144 byte、深さ64、値50,000個のcodecと同じ上限（`PARSE_LIMIT_EXCEEDED`）と`INVALID_JSON` |
 | 式 | `json-scalar-text {value}` | string。stringはそのまま、numberとbooleanはJSON表記、null・array・objectは`TYPE_MISMATCH` |
+| 式 | `json-type {root, path}` | string。`null`、`array`、`object`、`string`、`number`、`boolean` |
+| 式 | `json-insert {value, root, path, index?}` | arrayに1項目を加えたJSON値。`index`がなければ末尾 |
+| 式 | `json-swap {root, path, a, b}` | arrayの2項目を入れ替えたJSON値 |
+| 式 | `json-copy {value, root, path}` | `value`を`path`に置いたJSON値。`json-set`と違い、`value`を`root`より先に評価する |
+| 式 | `structured-attempt {value, onFailure}` | 1つのreporter。`onFailure`が`continue`なら、失敗したときにbooleanは`false`、ほかは空文字になる。`length`の型は、numberとstringのunion |
 | 文 | `named-value-set {name, value, schema: 'drop' \| 'keep'}` | 値を名前に結び付ける。値を先に、名前を後に評価する。`drop`はschema参照を外し、`keep`は残す |
 | 文 | `named-value-delete {name}` | 名前を外す。なければ`DATA_NOT_FOUND` |
+
+`json-insert`、`json-swap`、`json-copy`は、更新した値全体に、深さ64と値50,000個の上限を適用します。`named-value-set`、`named-value-delete`、`json-for-each`は、任意の`onFailure`（`continue`または`stop`）を持てます。ないときは、失敗すればhandlerを終えます。意味は[失敗したとき](structured-data-lowering.ja.md#失敗したとき)を参照してください。
 
 名前とTEXTはScratch scalar（string、number、boolean、`json-text`）、`named-value-set`の値と`json-scalar-text`の入力はtyped JSON値でなければなりません。work budgetは各nodeを1 stepとし、入力の分を加えます。`named-value-set`と`named-value-delete`のeffectは、handler variableと同じ`handler-state-write`です。
 

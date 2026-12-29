@@ -1,0 +1,13 @@
+{
+  "manifestFormatVersion": 2,
+  "initial": {"data":{"a":[3,1,3],"b":null},"source":{"x":"3"}},
+  "steps": [
+    {"operation":"structuredData.typeAtPath","args":{"NAME":"data","PATH":"$.b"},"result":"null"},
+    {"operation":"structuredData.copyAtPath","args":{"FROM":"source","SOURCE":"$.x","NAME":"data","PATH":"$.b"},"value":{"a":[3,1,3],"b":"3"}},
+    {"operation":"structuredData.appendJson","args":{"NAME":"data","PATH":"$.a","VALUE":"false"},"value":{"a":[3,1,3,false],"b":"3"}},
+    {"operation":"structuredData.insertJson","args":{"NAME":"data","PATH":"$.a","INDEX":0,"VALUE":"null"},"value":{"a":[null,3,1,3,false],"b":"3"}},
+    {"operation":"structuredData.swapItems","args":{"NAME":"data","PATH":"$.a","A":2,"B":4},"value":{"a":[null,3,false,3,1],"b":"3"}},
+    {"operation":"structuredData.swapItems","args":{"NAME":"data","PATH":"$.a","A":0,"B":5},"error":"INDEX_OUT_OF_RANGE"},
+    {"operation":"structuredData.typeAtPath","args":{"NAME":"data","PATH":"$.missing"},"error":"PATH_NOT_FOUND"}
+  ]
+}

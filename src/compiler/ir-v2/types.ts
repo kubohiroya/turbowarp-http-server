@@ -22,13 +22,18 @@ export const IR_V2_EXPRESSION_KINDS = [
   'json-delete',
   'json-keys',
   'json-length',
+  'json-type',
+  'json-insert',
+  'json-swap',
+  'json-copy',
   'iteration-key',
   'iteration-index',
   'iteration-value',
   'named-value',
   'named-value-exists',
   'structured-decode',
-  'json-scalar-text'
+  'json-scalar-text',
+  'structured-attempt'
 ] as const;
 
 export const IR_V2_STATEMENT_KINDS = [
@@ -140,6 +145,12 @@ export type NamedBodyRepresentationV2 = 'json' | 'yaml' | 'html' | 'markdown' | 
 
 /** Structured Data codec formats; phase 1 decodes JSON only. */
 export type StructuredDecodeFormatV2 = 'json';
+
+/**
+ * What a failed Structured Data block does, as chosen on the block since 0.17: only the block is
+ * skipped, or the script ends. A node without it ends the script, as every block did before 0.17.
+ */
+export type StructuredFailureModeV2 = 'continue' | 'stop';
 
 /** Whether a named-value write drops (`parse`) or keeps (path update) the binding's schema reference. */
 export type NamedValueSchemaPolicyV2 = 'drop' | 'keep';
@@ -312,6 +323,42 @@ export type ExpressionIrV2 =
       path: PathSegmentV2[];
       sourceRef?: SourceRefV2;
     }
+  | {
+      kind: 'json-type';
+      valueType: 'string';
+      root: ExpressionIrV2;
+      path: PathSegmentV2[];
+      sourceRef?: SourceRefV2;
+    }
+  /** Array edits evaluate in the order of their fields, and check the codec limits on the result. */
+  | {
+      kind: 'json-insert';
+      valueType: JsonValueTypeV2;
+      value: ExpressionIrV2;
+      root: ExpressionIrV2;
+      path: PathSegmentV2[];
+      /** Left out to append. */
+      index?: ExpressionIrV2;
+      sourceRef?: SourceRefV2;
+    }
+  | {
+      kind: 'json-swap';
+      valueType: JsonValueTypeV2;
+      root: ExpressionIrV2;
+      path: PathSegmentV2[];
+      a: ExpressionIrV2;
+      b: ExpressionIrV2;
+      sourceRef?: SourceRefV2;
+    }
+  /** Like json-set, but `value` is evaluated before `root`, and the result has the codec limits. */
+  | {
+      kind: 'json-copy';
+      valueType: JsonValueTypeV2;
+      value: ExpressionIrV2;
+      root: ExpressionIrV2;
+      path: PathSegmentV2[];
+      sourceRef?: SourceRefV2;
+    }
   | {kind: 'iteration-key'; valueType: 'string'; loopId: string; sourceRef?: SourceRefV2}
   | {kind: 'iteration-index'; valueType: 'number'; loopId: string; sourceRef?: SourceRefV2}
   | {kind: 'iteration-value'; valueType: JsonValueTypeV2; loopId: string; sourceRef?: SourceRefV2}
@@ -324,7 +371,20 @@ export type ExpressionIrV2 =
       text: ExpressionIrV2;
       sourceRef?: SourceRefV2;
     }
-  | {kind: 'json-scalar-text'; valueType: 'string'; value: ExpressionIrV2; sourceRef?: SourceRefV2};
+  | {kind: 'json-scalar-text'; valueType: 'string'; value: ExpressionIrV2; sourceRef?: SourceRefV2}
+  /** One reporter block. Skipped after a failure, it is false for a boolean and empty text otherwise. */
+  | {
+      kind: 'structured-attempt';
+      valueType: StructuredAttemptTypeV2;
+      value: ExpressionIrV2;
+      onFailure: StructuredFailureModeV2;
+      sourceRef?: SourceRefV2;
+    };
+
+/** A number becomes a union, because the skipped block reports empty text. */
+type StructuredAttemptNumberV2 = {kind: 'union'; members: ['number', 'string']};
+export const STRUCTURED_ATTEMPT_NUMBER_V2: StructuredAttemptNumberV2 = {kind: 'union', members: ['number', 'string']};
+export type StructuredAttemptTypeV2 = 'boolean' | 'string' | 'json-text' | StructuredAttemptNumberV2;
 
 export type StatementIrV2 =
   | {kind: 'set-status'; status: number; sourceRef?: SourceRefV2}
@@ -424,6 +484,7 @@ export type StatementIrV2 =
       path: PathSegmentV2[];
       maxIterations: number;
       body: StatementIrV2[];
+      onFailure?: StructuredFailureModeV2;
       sourceRef?: SourceRefV2;
     }
   | {
@@ -431,9 +492,10 @@ export type StatementIrV2 =
       name: ExpressionIrV2;
       value: ExpressionIrV2;
       schema: NamedValueSchemaPolicyV2;
+      onFailure?: StructuredFailureModeV2;
       sourceRef?: SourceRefV2;
     }
-  | {kind: 'named-value-delete'; name: ExpressionIrV2; sourceRef?: SourceRefV2}
+  | {kind: 'named-value-delete'; name: ExpressionIrV2; onFailure?: StructuredFailureModeV2; sourceRef?: SourceRefV2}
   | {
       kind: 'respond-binary';
       body: string;

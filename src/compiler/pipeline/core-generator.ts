@@ -105,14 +105,18 @@ async function executeRoute(route: (typeof ir.routes)[number], c: any, services:
         handlerVariables.delete(asText(await expression(statement.name)));
       } else if (statement.kind === 'clear-handler-variables') handlerVariables.clear();
       else if (statement.kind === 'named-value-set') {
-        // The value comes first: the browser decodes parse JSON text before it checks the name.
-        const value = await expression(statement.value);
-        assertJsonValue(value);
-        const name = structuredName(await expression(statement.name));
-        const schemaRef = statement.schema === 'keep' ? namedValues.get(name)?.schemaRef : undefined;
-        namedValues.set(name, schemaRef === undefined ? {value} : {value, schemaRef});
+        await attempt(statement.onFailure, [statement.value, statement.name], undefined, async () => {
+          // The value comes first: the browser decodes parse JSON text before it checks the name.
+          const value = await expression(statement.value);
+          assertJsonValue(value);
+          const name = structuredName(await expression(statement.name));
+          const schemaRef = statement.schema === 'keep' ? namedValues.get(name)?.schemaRef : undefined;
+          namedValues.set(name, schemaRef === undefined ? {value} : {value, schemaRef});
+        });
       } else if (statement.kind === 'named-value-delete') {
-        if (!namedValues.delete(structuredName(await expression(statement.name)))) throw runtimeError('DATA_NOT_FOUND', 422);
+        await attempt(statement.onFailure, [statement.name], undefined, async () => {
+          if (!namedValues.delete(structuredName(await expression(statement.name)))) throw runtimeError('DATA_NOT_FOUND', 422);
+        });
       } else if (statement.kind === 'kvs-set-text') {
         await requiredKeyValues().set(asText(await expression(statement.namespace)), asText(await expression(statement.key)), asText(await expression(statement.value)));
       } else if (statement.kind === 'kvs-delete') {
@@ -149,7 +153,9 @@ async function executeRoute(route: (typeof ir.routes)[number], c: any, services:
           if (terminal !== undefined) return terminal;
         }
       } else if (statement.kind === 'json-for-each') {
-        const entries = structuredIterationEntries(await expression(statement.root), statement.path, statement.maxIterations);
+        // Only the loop block itself is skipped; its body has blocks with settings of their own.
+        const entries = await attempt(statement.onFailure, [statement.root], [], async () =>
+          structuredIterationEntries(await expression(statement.root), statement.path, statement.maxIterations));
         for (const entry of entries) {
           iterations.set(statement.loopId, entry);
           try {
@@ -184,6 +190,26 @@ async function executeRoute(route: (typeof ir.routes)[number], c: any, services:
       } else throw runtimeError('IR_OPERATION_UNSUPPORTED');
     }
     return undefined;
+  }
+
+  // Runs one Structured Data block. Its own failure ends the script, or with 'continue' skips the block.
+  async function attempt<T>(onFailure: 'continue' | 'stop' | undefined, inputs: readonly unknown[], skipped: T, run: () => Promise<T>): Promise<T> {
+    if (onFailure === undefined) return run();
+    try {return await run();}
+    catch (error) {
+      if (!(error instanceof IrRuntimeError) || error.stopsScript || !STRUCTURED_FAILURES.has(error.code)) throw error;
+      // Scratch evaluates every input before the block, so one that was not reached can still end the script.
+      for (const input of inputs) await nestedAttempts(input);
+      if (onFailure === 'continue') return skipped;
+      error.stopsScript = true;
+      throw error;
+    }
+  }
+
+  async function nestedAttempts(node: any): Promise<void> {
+    if (typeof node !== 'object' || node === null || node.kind === 'literal') return;
+    if (node.kind === 'structured-attempt') await expression(node);
+    else for (const child of Object.values(node)) await nestedAttempts(child);
   }
 
   async function expression(value: any): Promise<unknown> {
@@ -221,6 +247,23 @@ async function executeRoute(route: (typeof ir.routes)[number], c: any, services:
     if (value.kind === 'json-delete') return deleteJsonAtPath(await expression(value.root), value.path);
     if (value.kind === 'json-keys') return jsonKeysAtPath(await expression(value.root), value.path);
     if (value.kind === 'json-length') return jsonLengthAtPath(await expression(value.root), value.path);
+    if (value.kind === 'json-type') return jsonTypeAtPath(await expression(value.root), value.path);
+    if (value.kind === 'json-insert') {
+      const item = await expression(value.value);
+      const root = await expression(value.root);
+      return insertJsonAtPath(root, value.path, item, value.index === undefined ? undefined : {value: await expression(value.index)});
+    }
+    if (value.kind === 'json-swap') {
+      const root = await expression(value.root);
+      return swapJsonAtPath(root, value.path, await expression(value.a), await expression(value.b));
+    }
+    if (value.kind === 'json-copy') {
+      const item = await expression(value.value);
+      return withinLimits(setJsonAtPath(await expression(value.root), value.path, item));
+    }
+    if (value.kind === 'structured-attempt') {
+      return attempt<unknown>(value.onFailure, [value.value], value.valueType === 'boolean' ? false : '', () => expression(value.value));
+    }
     if (value.kind === 'iteration-key') return requiredIteration(value.loopId).key;
     if (value.kind === 'iteration-index') return requiredIteration(value.loopId).index;
     if (value.kind === 'iteration-value') return requiredIteration(value.loopId).value;
@@ -320,8 +363,14 @@ function contentDisposition(value: {kind: 'inline'} | {kind: 'attachment'; filen
 }
 
 class IrRuntimeError extends Error {
+  // Set once a block that ends the script has failed, so that no enclosing block skips it.
+  stopsScript = false;
   constructor(readonly code: string, readonly status: number) {super(code)}
 }
+const STRUCTURED_FAILURES: ReadonlySet<string> = new Set([
+  'INVALID_JSON', 'INVALID_NAME', 'DATA_NOT_FOUND', 'INVALID_PATH', 'PATH_NOT_FOUND', 'TYPE_MISMATCH',
+  'INDEX_OUT_OF_RANGE', 'ITERATION_LIMIT_EXCEEDED', 'ITERATION_CONTEXT_REQUIRED', 'PARSE_LIMIT_EXCEEDED'
+]);
 function runtimeError(code: string, status = 500): IrRuntimeError {return new IrRuntimeError(code, status)}
 function runtimeFault(error: unknown): {code: string; status: number} {
   if (error instanceof IrRuntimeError) return {code: error.code, status: error.status};
@@ -471,6 +520,43 @@ function jsonLengthAtPath(root: unknown, path: readonly PathSegment[]): number {
   const value = getJsonAtPath(root, path);
   if (!Array.isArray(value)) throw runtimeError('TYPE_MISMATCH', 422);
   return value.length;
+}
+function jsonTypeAtPath(root: unknown, path: readonly PathSegment[]): string {
+  const value = getJsonAtPath(root, path);
+  return value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+}
+function insertJsonAtPath(root: unknown, path: readonly PathSegment[], value: unknown, index?: {value: unknown}): JsonValue {
+  const items = arrayAtPath(root, path);
+  const at = index === undefined ? items.length : arrayPosition(index.value, items.length);
+  return withinLimits(setJsonAtPath(root, path, [...items.slice(0, at), value, ...items.slice(at)]));
+}
+function swapJsonAtPath(root: unknown, path: readonly PathSegment[], a: unknown, b: unknown): JsonValue {
+  const items = arrayAtPath(root, path).slice();
+  const first = arrayPosition(a, items.length - 1);
+  const second = arrayPosition(b, items.length - 1);
+  if (first === second) return root as JsonValue;
+  [items[first], items[second]] = [items[second]!, items[first]!];
+  return withinLimits(setJsonAtPath(root, path, items));
+}
+function arrayPosition(value: unknown, maximum: number): number {
+  const position = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof position !== 'number' || !Number.isInteger(position) || position < 0 || position > maximum) throw runtimeError('INDEX_OUT_OF_RANGE', 422);
+  return position;
+}
+function arrayAtPath(root: unknown, path: readonly PathSegment[]): JsonValue[] {
+  const value = getJsonAtPath(root, path);
+  if (!Array.isArray(value)) throw runtimeError('TYPE_MISMATCH', 422);
+  return value;
+}
+function withinLimits(root: JsonValue): JsonValue {
+  let nodes = 0;
+  const visit = (value: JsonValue, depth: number): void => {
+    nodes += 1;
+    if (depth > STRUCTURED_DECODE_LIMITS.maxDepth || nodes > STRUCTURED_DECODE_LIMITS.maxNodes) throw runtimeError('PARSE_LIMIT_EXCEEDED', 422);
+    if (typeof value === 'object' && value !== null) for (const child of Object.values(value)) visit(child, depth + 1);
+  };
+  visit(root, 0);
+  return root;
 }
 function structuredIterationEntries(root: unknown, path: readonly PathSegment[], maximum: number): Array<{key: string; index: number; value: JsonValue}> {
   const value = getJsonAtPath(root, path);

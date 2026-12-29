@@ -3,6 +3,7 @@ import {isNamedDataNamespace} from '../../named-data-namespace.js';
 import {
   DEPLOY_IR_V2_VERSION,
   JSON_VALUE_TYPE_V2,
+  STRUCTURED_ATTEMPT_NUMBER_V2,
   type AtomicValueTypeV2,
   type AuthPolicyV2,
   type BinaryContentDispositionV2,
@@ -21,6 +22,8 @@ import {
   type RouteIrV2,
   type SourceRefV2,
   type StatementIrV2,
+  type StructuredAttemptTypeV2,
+  type StructuredFailureModeV2,
   type ValueTypeV2
 } from './types.js';
 
@@ -360,42 +363,58 @@ function parseStatement(value: unknown, location: string): StatementIrV2 {
     );
   }
   if (kind === 'json-for-each') {
-    exactKeys(statement, ['kind', 'loopId', 'root', 'path', 'maxIterations', 'body', 'sourceRef'], location);
+    exactKeys(statement, ['kind', 'loopId', 'root', 'path', 'maxIterations', 'body', 'onFailure', 'sourceRef'], location);
     const maxIterations = integer(statement.maxIterations, `${location}.maxIterations`);
     if (!Number.isSafeInteger(maxIterations) || maxIterations < 1) {
       throw new Error(`${location}.maxIterations must be 1 or more.`);
     }
     return optional(
-      {
-        kind,
-        loopId: bindingId(statement.loopId, `${location}.loopId`),
-        root: parseExpression(statement.root, `${location}.root`),
-        path: parsePath(statement.path, `${location}.path`),
-        maxIterations,
-        body: parseStatements(statement.body, `${location}.body`)
-      },
+      optional(
+        {
+          kind,
+          loopId: bindingId(statement.loopId, `${location}.loopId`),
+          root: parseExpression(statement.root, `${location}.root`),
+          path: parsePath(statement.path, `${location}.path`),
+          maxIterations,
+          body: parseStatements(statement.body, `${location}.body`)
+        },
+        'onFailure',
+        failureMode(statement.onFailure, `${location}.onFailure`)
+      ),
       'sourceRef',
       sourceRef
     );
   }
   if (kind === 'named-value-set') {
-    exactKeys(statement, ['kind', 'name', 'value', 'schema', 'sourceRef'], location);
+    exactKeys(statement, ['kind', 'name', 'value', 'schema', 'onFailure', 'sourceRef'], location);
     const schema = statement.schema;
     if (schema !== 'drop' && schema !== 'keep') throw new Error(`${location}.schema must be drop or keep.`);
     return optional(
-      {
-        kind,
-        name: parseExpression(statement.name, `${location}.name`),
-        value: parseExpression(statement.value, `${location}.value`),
-        schema
-      },
+      optional(
+        {
+          kind,
+          name: parseExpression(statement.name, `${location}.name`),
+          value: parseExpression(statement.value, `${location}.value`),
+          schema
+        },
+        'onFailure',
+        failureMode(statement.onFailure, `${location}.onFailure`)
+      ),
       'sourceRef',
       sourceRef
     );
   }
   if (kind === 'named-value-delete') {
-    exactKeys(statement, ['kind', 'name', 'sourceRef'], location);
-    return optional({kind, name: parseExpression(statement.name, `${location}.name`)}, 'sourceRef', sourceRef);
+    exactKeys(statement, ['kind', 'name', 'onFailure', 'sourceRef'], location);
+    return optional(
+      optional(
+        {kind, name: parseExpression(statement.name, `${location}.name`)},
+        'onFailure',
+        failureMode(statement.onFailure, `${location}.onFailure`)
+      ),
+      'sourceRef',
+      sourceRef
+    );
   }
   if (kind === 'respond') {
     exactKeys(statement, ['kind', 'format', 'body', 'sourceRef'], location);
@@ -623,7 +642,8 @@ function parseExpression(value: unknown, location: string): ExpressionIrV2 {
     kind === 'json-has' ||
     kind === 'json-delete' ||
     kind === 'json-keys' ||
-    kind === 'json-length'
+    kind === 'json-length' ||
+    kind === 'json-type'
   ) {
     exactKeys(expression, ['kind', 'valueType', 'root', 'path', 'sourceRef'], location);
     const root = parseExpression(expression.root, `${location}.root`);
@@ -640,8 +660,62 @@ function parseExpression(value: unknown, location: string): ExpressionIrV2 {
       requireValueType(expression.valueType, 'json-array', `${location}.valueType`);
       return optional({kind, valueType: 'json-array', root, path}, 'sourceRef', sourceRef);
     }
+    if (kind === 'json-type') {
+      requireValueType(expression.valueType, 'string', `${location}.valueType`);
+      return optional({kind, valueType: 'string', root, path}, 'sourceRef', sourceRef);
+    }
     requireValueType(expression.valueType, 'number', `${location}.valueType`);
     return optional({kind, valueType: 'number', root, path}, 'sourceRef', sourceRef);
+  }
+  if (kind === 'json-copy' || kind === 'json-insert') {
+    const keys = ['kind', 'valueType', 'value', 'root', 'path', 'sourceRef'];
+    exactKeys(expression, kind === 'json-insert' ? [...keys, 'index'] : keys, location);
+    requireJsonValueType(expression.valueType, `${location}.valueType`);
+    const edit = {
+      valueType: JSON_VALUE_TYPE_V2,
+      value: parseExpression(expression.value, `${location}.value`),
+      root: parseExpression(expression.root, `${location}.root`),
+      path: parsePath(expression.path, `${location}.path`)
+    };
+    if (kind === 'json-copy') return optional({kind, ...edit}, 'sourceRef', sourceRef);
+    const index = expression.index === undefined ? undefined : parseExpression(expression.index, `${location}.index`);
+    return optional(optional({kind, ...edit}, 'index', index), 'sourceRef', sourceRef);
+  }
+  if (kind === 'json-swap') {
+    exactKeys(expression, ['kind', 'valueType', 'root', 'path', 'a', 'b', 'sourceRef'], location);
+    requireJsonValueType(expression.valueType, `${location}.valueType`);
+    return optional(
+      {
+        kind,
+        valueType: JSON_VALUE_TYPE_V2,
+        root: parseExpression(expression.root, `${location}.root`),
+        path: parsePath(expression.path, `${location}.path`),
+        a: parseExpression(expression.a, `${location}.a`),
+        b: parseExpression(expression.b, `${location}.b`)
+      },
+      'sourceRef',
+      sourceRef
+    );
+  }
+  if (kind === 'structured-attempt') {
+    exactKeys(expression, ['kind', 'valueType', 'value', 'onFailure', 'sourceRef'], location);
+    const types: StructuredAttemptTypeV2[] = ['boolean', 'string', 'json-text', STRUCTURED_ATTEMPT_NUMBER_V2];
+    const valueType = types.find(
+      (type) => JSON.stringify(type) === JSON.stringify(expression.valueType)
+    );
+    if (valueType === undefined) throw new Error(`${location}.valueType is invalid.`);
+    const onFailure = failureMode(expression.onFailure, `${location}.onFailure`);
+    if (onFailure === undefined) throw new Error(`${location}.onFailure is required.`);
+    return optional(
+      {
+        kind,
+        valueType: structuredClone(valueType),
+        value: parseExpression(expression.value, `${location}.value`),
+        onFailure
+      },
+      'sourceRef',
+      sourceRef
+    );
   }
   if (kind === 'json-set') {
     exactKeys(expression, ['kind', 'valueType', 'root', 'path', 'value', 'sourceRef'], location);
@@ -751,6 +825,11 @@ function requireJsonValueType(value: unknown, location: string): void {
   if (JSON.stringify(parsed) !== JSON.stringify(JSON_VALUE_TYPE_V2)) {
     throw new Error(`${location} must be the canonical JSON value union.`);
   }
+}
+
+function failureMode(value: unknown, location: string): StructuredFailureModeV2 | undefined {
+  if (value === undefined || value === 'continue' || value === 'stop') return value;
+  throw new Error(`${location} must be continue or stop.`);
 }
 
 function parsePath(value: unknown, location: string): PathSegmentV2[] {

@@ -13,7 +13,7 @@ import {
 import type {CompilerOpcodeRegistry, CompilerOpcodeRegistryEntry} from './manifest/types.js';
 import {isKvsEntry, KvsLoweringContext} from './kvs/lowering.js';
 import {lowerNamedBodyResponse, type NamedBodyArguments} from './named-body/lowering.js';
-import {isStructuredDataEntry, StructuredDataLoweringContext} from './structured-data/lowering.js';
+import {isStructuredDataEntry, STRUCTURED_DATA_FAILURE_FIELD, StructuredDataLoweringContext} from './structured-data/lowering.js';
 import {validateTurboWarpServerSubset} from './validator/turbowarp-subset.js';
 
 const PREFIX = `${extensionConfig.id}_`;
@@ -37,6 +37,7 @@ interface ScratchBlock {
   parent?: unknown;
   topLevel?: unknown;
   inputs?: unknown;
+  fields?: unknown;
 }
 
 type BlockMap = Record<string, ScratchBlock>;
@@ -251,7 +252,7 @@ function compileStatement(
         return [];
       }
       return body;
-    });
+    }, failureField(block));
     return bodyFailed || statement === undefined ? null : statement;
   }
 
@@ -329,7 +330,7 @@ function compileStatement(
   if (manifestEntry !== undefined && isStructuredDataEntry(manifestEntry)) {
     const args = compileManifestArguments(context, manifestEntry, inputs, id, structured);
     if (args === null) return null;
-    return structured.lowerStatement(manifestEntry, args, source) ?? null;
+    return structured.lowerStatement(manifestEntry, args, source, failureField(block)) ?? null;
   }
   report(context, 'TW2_UNSUPPORTED_COMMAND', `Unsupported command block: ${opcode}`, source);
   return null;
@@ -413,7 +414,7 @@ function compileExpression(
       if (expression !== undefined) addCapability(context, {kind: 'key-value-store'});
       return expression ?? null;
     }
-    return structured.lowerReporter(manifestEntry, args, source) ?? null;
+    return structured.lowerReporter(manifestEntry, args, source, failureField(reporter)) ?? null;
   }
   report(context, 'TW2_UNSUPPORTED_REPORTER', `Unsupported reporter block: ${reporter.opcode}`, source);
   return null;
@@ -430,7 +431,7 @@ function compileManifestArguments(
   for (const argument of entry.block.arguments) {
     const input = inputs[argument.id];
     if (argument.type === 'NUMBER' && inputBlockId(input) === null) {
-      args[argument.id] = literal('number', Number(literalValue(input)), undefined);
+      args[argument.id] = literal('number', numberLiteral(literalValue(input)), undefined);
       continue;
     }
     const expression = compileExpression(context, input, ownerId, structured);
@@ -481,6 +482,17 @@ function literal(
   source: SourceRefV2 | undefined
 ): ExpressionIrV2 {
   return {kind: 'literal', valueType, value, ...(source === undefined ? {} : {sourceRef: source})};
+}
+
+/** An empty input is no number: the browser reads it as neither an index nor a maximum of 0. */
+function numberLiteral(text: string): number {
+  return text.trim() === '' ? Number.NaN : Number(text);
+}
+
+/** What the project saved for "if it fails", which the manifest does not list. */
+function failureField(block: ScratchBlock): unknown {
+  const field = inputMap(block.fields)[STRUCTURED_DATA_FAILURE_FIELD];
+  return Array.isArray(field) ? field[0] : undefined;
 }
 
 function integerLiteral(input: unknown): number | null {
