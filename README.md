@@ -18,7 +18,7 @@ A companion package with both a CLI HTTP bridge server and a TurboWarp extension
 
 Requires Node.js 24+ and this repository CLI bridge with dependencies installed. Run `node dist/cli.js --host 127.0.0.1 --port 8787`. Green flag resets without connecting; C connects, S reads state. `curl http://127.0.0.1:8787/hello` returns `Hello from TurboWarp`. X disconnects; Ctrl+C stops the CLI. Pages only hosts the project and does not run a server. HTTPS Editor to loopback ws depends on browser local-network/mixed-content policy; use a local Editor or trusted wss bridge if needed. External hosts, TLS/wss, cross-browser permissions, authentication and production hosting remain unverified.
 
-Each request starts the script under `when HTTP request received`, which answers with `respond with text`.
+This demo receives requests with the `when HTTP request received` hat and answers with `respond with text`. In the extension up to 0.11.0 the hat did not run and requests timed out (504).
 
 
 [Editable sources and rebuild instructions](samples/README.md)
@@ -167,7 +167,7 @@ The reviewed JavaScript build is committed to this repository, so users do not n
 Install an exact version that you have reviewed:
 
 ```bash
-pnpm add --save-exact @kubohiroya/turbowarp-http-server@0.11.0
+pnpm add --save-exact @kubohiroya/turbowarp-http-server@0.12.0
 ```
 
 Load the standalone bundle from:
@@ -179,7 +179,7 @@ node_modules/@kubohiroya/turbowarp-http-server/dist/turbowarp-http-server.js
 A version-pinned CDN URL is:
 
 ```text
-https://cdn.jsdelivr.net/npm/@kubohiroya/turbowarp-http-server@0.11.0/dist/turbowarp-http-server.js
+https://cdn.jsdelivr.net/npm/@kubohiroya/turbowarp-http-server@0.12.0/dist/turbowarp-http-server.js
 ```
 
 ## Quick start
@@ -294,9 +294,20 @@ Protocol v1 request messages preserve multi-valued query parameters and headers:
   "query": {"tag": ["a", "b"]},
   "headers": {"accept": ["text/html"]},
   "body": {"kind": "empty"},
-  "clientAddress": ""
+  "clientAddress": "",
+  "timeoutMs": 5000
 }
 ```
+
+`timeoutMs` is how long the server waits for the response. Servers up to 0.11.0 do not send it.
+
+### One request at a time
+
+`when HTTP request received` starts its scripts once for each request. Requests are served one at a time, in the order in which they arrive; the next one starts when the scripts of the previous one have ended. A script started by the hat keeps reading and answering its own request.
+
+- Answer before the script ends. To let another script answer, use `broadcast and wait`. When every hat script has ended without answering, the client receives `404` with `{"error":"not_handled"}` at once.
+- Keep handlers short: while one waits, the others wait too. When the server gives up on a request (`504`), the next request restarts scripts that are still running.
+- A project without the hat can poll `current request ID`. It then sees the oldest unanswered request.
 
 TurboWarp blocks can read the selected current request:
 

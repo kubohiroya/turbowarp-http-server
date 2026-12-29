@@ -22,7 +22,7 @@ repoをcloneし依存install後 `node dist/cli.js --host 127.0.0.1 --port 8787`�
 
 未検証: 外部ホスト・TLS/wss設定・各ブラウザのローカルネットワーク許可・認証・本番公開は未検証。
 
-リクエストが届くと `when HTTP request received` のスクリプトが始まり、`respond with text` で返します。
+このデモは `when HTTP request received` hat で受け、`respond with text` で返します。0.11.0 以前の拡張では、この hat が動かず504になります。
 
 
 [編集・再生成手順](samples/README.md)
@@ -259,9 +259,20 @@ protocol v1 の request message は、query parameter と header の複数値を
   "query": {"tag": ["a", "b"]},
   "headers": {"accept": ["text/html"]},
   "body": {"kind": "empty"},
-  "clientAddress": ""
+  "clientAddress": "",
+  "timeoutMs": 5000
 }
 ```
+
+`timeoutMs` は、server が応答を待つ時間です。0.11.0 以前の server は送りません。
+
+### request は1件ずつ処理する
+
+`when HTTP request received` は、request ごとに1回、その下の script を始めます。request は届いた順に1件ずつ処理し、前の request の script がすべて終わると次を始めます。hat から始まった script は、最後まで自分の request を読み、自分の request に応答します。
+
+- script が終わる前に応答してください。別の script に応答させるときは `メッセージを送って待つ` を使います。hat の script がすべて応答せずに終わると、client にはすぐに `404` と `{"error":"not_handled"}` を返します。
+- handler は短くしてください。1件が待っている間は、ほかの request も待ちます。server が待つのをやめた request（`504`）の script がまだ動いていれば、次の request で始めからやり直します。
+- hat を使わずに `current request ID` をポーリングする作品には、まだ応答していない最も古い request が見えます。
 
 TurboWarp blocks は selected current request を参照できます。
 
@@ -361,7 +372,7 @@ end
 レビューした exact version をインストールします。
 
 ```bash
-pnpm add --save-exact @kubohiroya/turbowarp-http-server@0.11.0
+pnpm add --save-exact @kubohiroya/turbowarp-http-server@0.12.0
 ```
 
 standalone bundle は次の場所から読み込めます。
@@ -373,7 +384,7 @@ node_modules/@kubohiroya/turbowarp-http-server/dist/turbowarp-http-server.js
 version 固定の CDN URL は次の形式です。
 
 ```text
-https://cdn.jsdelivr.net/npm/@kubohiroya/turbowarp-http-server@0.11.0/dist/turbowarp-http-server.js
+https://cdn.jsdelivr.net/npm/@kubohiroya/turbowarp-http-server@0.12.0/dist/turbowarp-http-server.js
 ```
 
 ## 開発

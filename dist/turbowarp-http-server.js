@@ -1052,7 +1052,13 @@ var ALLOWED_HTML_TAGS = /* @__PURE__ */ new Set([
 var VOID_HTML_TAGS = /* @__PURE__ */ new Set(["img", "input"]);
 var VALID_ATTRIBUTE = /^[a-zA-Z_:][a-zA-Z0-9:_.-]*$/;
 var VALID_MARKDOWN_LANGUAGE = /^[a-zA-Z0-9_+.-]*$/;
-var HTTP_REQUEST_HAT_OPCODE = `${extensionConfig.id}_whenHttpRequestReceived`;
+var HTTP_REQUEST_HAT = "whenHttpRequestReceived";
+var HTTP_REQUEST_HAT_OPCODE = `${extensionConfig.id}_${HTTP_REQUEST_HAT}`;
+/** `Thread.STATUS_DONE` of the Scratch VM. */
+var THREAD_DONE = 4;
+var HANDLER_CHECK_INTERVAL_MS = 10;
+/** Used when the bridge server is too old to say how long it waits. */
+var DEFAULT_REQUEST_TIMEOUT_MS = 5e3;
 var URL_ATTRIBUTES = /* @__PURE__ */ new Set([
 	"action",
 	"cite",
@@ -1095,8 +1101,14 @@ var TurboWarpHttpServerExtension = class {
 		this.htmlNodes = /* @__PURE__ */ new Map();
 		this.requestContexts = /* @__PURE__ */ new Map();
 		this.currentRequestContextId = "";
+		this.waitingRequestIds = [];
+		this.activeRequest = null;
+		this.startingRequestId = "";
+		this.handlerCheck = null;
+		this.threadRequests = /* @__PURE__ */ new WeakMap();
 	}
 	dispose() {
+		this.dropRequests();
 		this.fixedInputs.dispose();
 	}
 	getInfo() {
@@ -1114,7 +1126,7 @@ var TurboWarpHttpServerExtension = class {
 	}
 	connect() {
 		if (this.isConnected()) return;
-		this.socket?.close();
+		this.disconnect();
 		const socket = new WebSocket(this.serverUrl);
 		this.socket = socket;
 		socket.addEventListener("message", (event) => {
@@ -1122,16 +1134,18 @@ var TurboWarpHttpServerExtension = class {
 			this.recordLogMessage(this.lastReceivedMessage);
 			this.receiveBridgeMessage(this.lastReceivedMessage);
 		});
-		socket.addEventListener("close", () => {
-			if (this.socket === socket) this.socket = null;
-		});
-		socket.addEventListener("error", () => {
-			if (this.socket === socket) this.socket = null;
-		});
+		const closed = () => {
+			if (this.socket !== socket) return;
+			this.socket = null;
+			this.dropRequests();
+		};
+		socket.addEventListener("close", closed);
+		socket.addEventListener("error", closed);
 	}
 	disconnect() {
 		this.socket?.close();
 		this.socket = null;
+		this.dropRequests();
 	}
 	isConnected() {
 		return this.socket?.readyState === WebSocket.OPEN;
@@ -1143,129 +1157,144 @@ var TurboWarpHttpServerExtension = class {
 	lastMessage() {
 		return this.lastReceivedMessage;
 	}
-	/** Asked once per started thread: the VM ends the thread at the hat unless this is true. */
-	whenHttpRequestReceived() {
+	/** Runs once for each script when a request starts it, before the blocks under the hat run. */
+	whenHttpRequestReceived(_args, util) {
+		if (this.startingRequestId === "") return false;
+		if (util?.thread) this.threadRequests.set(util.thread, {
+			id: this.startingRequestId,
+			startedByHat: true
+		});
 		return true;
 	}
-	useHttpRequest(args) {
+	useHttpRequest(args, util) {
 		const id = Scratch.Cast.toString(args.ID);
-		if (this.requestContexts.has(id)) this.currentRequestContextId = id;
+		if (!this.requestContexts.has(id)) return;
+		const thread = util?.thread;
+		if (thread) {
+			const startedByHat = this.threadRequests.get(thread)?.startedByHat ?? false;
+			this.threadRequests.set(thread, {
+				id,
+				startedByHat
+			});
+			if (startedByHat) return;
+		}
+		this.currentRequestContextId = id;
 	}
-	currentRequestId() {
-		return this.currentContext()?.request.id ?? "";
+	currentRequestId(_args, util) {
+		return this.currentContext(util)?.request.id ?? "";
 	}
-	currentHttpMethod() {
-		return this.currentContext()?.request.method ?? "";
+	currentHttpMethod(_args, util) {
+		return this.currentContext(util)?.request.method ?? "";
 	}
-	currentRequestPath() {
-		return this.currentContext()?.request.path ?? "";
+	currentRequestPath(_args, util) {
+		return this.currentContext(util)?.request.path ?? "";
 	}
-	currentRequestUrl() {
-		return this.currentContext()?.request.url ?? "";
+	currentRequestUrl(_args, util) {
+		return this.currentContext(util)?.request.url ?? "";
 	}
-	requestHeader(args) {
+	requestHeader(args, util) {
 		const name = normalizeHeaderName(Scratch.Cast.toString(args.NAME));
-		return firstValue(this.currentContext()?.request.headers[name]);
+		return firstValue(this.currentContext(util)?.request.headers[name]);
 	}
-	queryParameter(args) {
-		return firstValue(this.currentContext()?.request.query[Scratch.Cast.toString(args.NAME)]);
+	queryParameter(args, util) {
+		return firstValue(this.currentContext(util)?.request.query[Scratch.Cast.toString(args.NAME)]);
 	}
-	pathParameter(args) {
-		return this.currentContext()?.request.pathParams[Scratch.Cast.toString(args.NAME)] ?? "";
+	pathParameter(args, util) {
+		return this.currentContext(util)?.request.pathParams[Scratch.Cast.toString(args.NAME)] ?? "";
 	}
-	currentRequestBody() {
-		const body = this.currentContext()?.request.body;
+	currentRequestBody(_args, util) {
+		const body = this.currentContext(util)?.request.body;
 		return body?.kind === "text" ? body.text : "";
 	}
-	currentRequestContentType() {
-		return this.requestHeader({ NAME: "content-type" });
+	currentRequestContentType(_args, util) {
+		return this.requestHeader({ NAME: "content-type" }, util);
 	}
-	currentRequestClientAddress() {
-		return this.currentContext()?.request.clientAddress ?? "";
+	currentRequestClientAddress(_args, util) {
+		return this.currentContext(util)?.request.clientAddress ?? "";
 	}
-	setHandlerVariable(args) {
-		const context = this.mutableCurrentContext();
+	setHandlerVariable(args, util) {
+		const context = this.mutableCurrentContext(util);
 		if (!context) return;
 		context.handlerVariables.set(Scratch.Cast.toString(args.NAME), Scratch.Cast.toString(args.VALUE));
 	}
-	changeHandlerVariable(args) {
-		const context = this.mutableCurrentContext();
+	changeHandlerVariable(args, util) {
+		const context = this.mutableCurrentContext(util);
 		if (!context) return;
 		const name = Scratch.Cast.toString(args.NAME);
 		const current = Scratch.Cast.toNumber(context.handlerVariables.get(name) ?? "");
 		context.handlerVariables.set(name, current + Scratch.Cast.toNumber(args.AMOUNT));
 	}
-	handlerVariable(args) {
-		return this.currentContext()?.handlerVariables.get(Scratch.Cast.toString(args.NAME)) ?? "";
+	handlerVariable(args, util) {
+		return this.currentContext(util)?.handlerVariables.get(Scratch.Cast.toString(args.NAME)) ?? "";
 	}
-	handlerVariableExists(args) {
-		return this.currentContext()?.handlerVariables.has(Scratch.Cast.toString(args.NAME)) ?? false;
+	handlerVariableExists(args, util) {
+		return this.currentContext(util)?.handlerVariables.has(Scratch.Cast.toString(args.NAME)) ?? false;
 	}
-	deleteHandlerVariable(args) {
-		this.mutableCurrentContext()?.handlerVariables.delete(Scratch.Cast.toString(args.NAME));
+	deleteHandlerVariable(args, util) {
+		this.mutableCurrentContext(util)?.handlerVariables.delete(Scratch.Cast.toString(args.NAME));
 	}
-	clearHandlerVariables() {
-		this.mutableCurrentContext()?.handlerVariables.clear();
+	clearHandlerVariables(_args, util) {
+		this.mutableCurrentContext(util)?.handlerVariables.clear();
 	}
-	listHandlerVariables() {
-		return Array.from(this.currentContext()?.handlerVariables.keys() ?? []).join(",");
+	listHandlerVariables(_args, util) {
+		return Array.from(this.currentContext(util)?.handlerVariables.keys() ?? []).join(",");
 	}
-	currentAuthType() {
-		return this.currentContext()?.request.auth?.type ?? "";
+	currentAuthType(_args, util) {
+		return this.currentContext(util)?.request.auth?.type ?? "";
 	}
-	currentAuthenticatedUser() {
-		const auth = this.currentContext()?.request.auth;
+	currentAuthenticatedUser(_args, util) {
+		const auth = this.currentContext(util)?.request.auth;
 		if (!auth) return "";
 		if (typeof auth.username === "string") return auth.username;
 		const profile = auth.profile;
 		return firstString(profile?.preferred_username, profile?.email, profile?.name, profile?.sub);
 	}
-	currentAuthProvider() {
-		return this.currentContext()?.request.auth?.provider ?? "";
+	currentAuthProvider(_args, util) {
+		return this.currentContext(util)?.request.auth?.provider ?? "";
 	}
-	currentAuthProfileJson() {
-		const profile = this.currentContext()?.request.auth?.profile;
+	currentAuthProfileJson(_args, util) {
+		const profile = this.currentContext(util)?.request.auth?.profile;
 		return profile ? JSON.stringify(profile) : "";
 	}
-	authProfileField(args) {
-		const profile = this.currentContext()?.request.auth?.profile;
+	authProfileField(args, util) {
+		const profile = this.currentContext(util)?.request.auth?.profile;
 		return stringifyProfileValue(readProfileField(profile, Scratch.Cast.toString(args.NAME)));
 	}
-	currentResponseStatus() {
-		return this.currentContext()?.response.status ?? 200;
+	currentResponseStatus(_args, util) {
+		return this.currentContext(util)?.response.status ?? 200;
 	}
-	setHttpStatus(args) {
-		const context = this.mutableCurrentContext();
+	setHttpStatus(args, util) {
+		const context = this.mutableCurrentContext(util);
 		if (!context) return;
 		const status = Math.trunc(Scratch.Cast.toNumber(args.STATUS));
 		if (isValidHttpStatus(status)) context.response.status = status;
 	}
-	setResponseHeader(args) {
-		const context = this.mutableCurrentContext();
+	setResponseHeader(args, util) {
+		const context = this.mutableCurrentContext(util);
 		if (!context) return;
 		const name = normalizeHeaderName(Scratch.Cast.toString(args.NAME));
 		const value = Scratch.Cast.toString(args.VALUE);
 		if (validateHeaderName(name) && validateHeaderValue(value) && !isForbiddenResponseHeader(name)) context.response.headers[name] = [value];
 	}
-	removeResponseHeader(args) {
-		const context = this.mutableCurrentContext();
+	removeResponseHeader(args, util) {
+		const context = this.mutableCurrentContext(util);
 		if (!context) return;
 		delete context.response.headers[normalizeHeaderName(Scratch.Cast.toString(args.NAME))];
 	}
-	responseHeader(args) {
+	responseHeader(args, util) {
 		const name = normalizeHeaderName(Scratch.Cast.toString(args.NAME));
-		return firstValue(this.currentContext()?.response.headers[name]);
+		return firstValue(this.currentContext(util)?.response.headers[name]);
 	}
-	setResponseBody(args) {
-		const context = this.mutableCurrentContext();
+	setResponseBody(args, util) {
+		const context = this.mutableCurrentContext(util);
 		if (!context) return;
 		context.response.body = {
 			kind: "text",
 			text: Scratch.Cast.toString(args.BODY)
 		};
 	}
-	sendResponse(args) {
-		const context = this.mutableCurrentContext();
+	sendResponse(args, util) {
+		const context = this.mutableCurrentContext(util);
 		if (!context) return;
 		context.response.body = {
 			kind: "text",
@@ -1273,29 +1302,29 @@ var TurboWarpHttpServerExtension = class {
 		};
 		this.completeResponse(context);
 	}
-	respondWithText(args) {
+	respondWithText(args, util) {
 		this.setResponseHeader({
 			NAME: "content-type",
 			VALUE: "text/plain; charset=utf-8"
-		});
-		this.sendResponse({ BODY: args.BODY });
+		}, util);
+		this.sendResponse({ BODY: args.BODY }, util);
 	}
-	respondWithHtml(args) {
+	respondWithHtml(args, util) {
 		this.setResponseHeader({
 			NAME: "content-type",
 			VALUE: "text/html; charset=utf-8"
-		});
-		this.sendResponse({ BODY: args.BODY });
+		}, util);
+		this.sendResponse({ BODY: args.BODY }, util);
 	}
-	respondWithJson(args) {
+	respondWithJson(args, util) {
 		this.setResponseHeader({
 			NAME: "content-type",
 			VALUE: "application/json; charset=utf-8"
-		});
-		this.sendResponse({ BODY: args.BODY });
+		}, util);
+		this.sendResponse({ BODY: args.BODY }, util);
 	}
-	respondWithNamedBody(args) {
-		const context = this.mutableCurrentContext();
+	respondWithNamedBody(args, util) {
+		const context = this.mutableCurrentContext(util);
 		if (!context) return;
 		const kind = Scratch.Cast.toString(args.KIND).toLowerCase();
 		const scope = Scratch.Cast.toString(args.SCOPE).toLowerCase();
@@ -1433,6 +1462,7 @@ var TurboWarpHttpServerExtension = class {
 		};
 		const auth = normalizeAuthContext(request.auth);
 		if (auth) normalizedRequest.auth = auth;
+		const timeoutMs = request.timeoutMs;
 		this.requestContexts.set(request.id, {
 			request: normalizedRequest,
 			response: {
@@ -1441,16 +1471,22 @@ var TurboWarpHttpServerExtension = class {
 				body: { kind: "empty" },
 				completed: false
 			},
-			handlerVariables: /* @__PURE__ */ new Map()
+			handlerVariables: /* @__PURE__ */ new Map(),
+			expiry: setTimeout(() => this.expireRequest(request.id, timeoutMs !== void 0), timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS)
 		});
-		this.currentRequestContextId = request.id;
-		this.startRequestHat();
+		this.waitingRequestIds.push(request.id);
+		this.serveNextRequest();
 	}
-	currentContext() {
+	currentContext(util) {
+		const selected = util?.thread && this.threadRequests.get(util.thread);
+		if (selected) {
+			const context = this.requestContexts.get(selected.id);
+			if (context || selected.startedByHat) return context;
+		}
 		return this.requestContexts.get(this.currentRequestContextId);
 	}
-	mutableCurrentContext() {
-		const context = this.currentContext();
+	mutableCurrentContext(util) {
+		const context = this.currentContext(util);
 		return context && !context.response.completed ? context : void 0;
 	}
 	completeResponse(context) {
@@ -1464,15 +1500,89 @@ var TurboWarpHttpServerExtension = class {
 			body: context.response.body
 		};
 		this.socket?.send(JSON.stringify(message));
-		this.requestContexts.delete(context.request.id);
-		if (this.currentRequestContextId === context.request.id) this.currentRequestContextId = "";
+		this.forgetRequest(context.request.id);
+		this.scheduleHandlerCheck(0);
+	}
+	scheduleHandlerCheck(delayMs) {
+		if (this.handlerCheck !== null) clearTimeout(this.handlerCheck);
+		this.handlerCheck = setTimeout(() => this.serveNextRequest(), delayMs);
+	}
+	/** Starts the oldest waiting request once the scripts of the previous one have finished. */
+	serveNextRequest() {
+		if (this.handlerCheck !== null) {
+			clearTimeout(this.handlerCheck);
+			this.handlerCheck = null;
+		}
+		const active = this.activeRequest;
+		if (active) {
+			const context = this.requestContexts.get(active.id);
+			if (active.threads.some((thread) => thread.status !== THREAD_DONE)) {
+				this.scheduleHandlerCheck(HANDLER_CHECK_INTERVAL_MS);
+				return;
+			}
+			if (context) {
+				if (active.threads.length === 0) return;
+				context.response.status = 404;
+				context.response.headers = { "content-type": ["application/json; charset=utf-8"] };
+				context.response.body = {
+					kind: "text",
+					text: JSON.stringify({ error: "not_handled" })
+				};
+				this.completeResponse(context);
+				return;
+			}
+			this.activeRequest = null;
+		}
+		const id = this.waitingRequestIds.shift();
+		if (id === void 0) return;
+		this.currentRequestContextId = id;
+		this.startingRequestId = id;
+		let threads = [];
+		try {
+			threads = Scratch.vm?.runtime?.startHats?.(HTTP_REQUEST_HAT_OPCODE) ?? [];
+		} finally {
+			this.startingRequestId = "";
+		}
+		this.activeRequest = {
+			id,
+			threads
+		};
+		if (threads.length > 0) this.scheduleHandlerCheck(HANDLER_CHECK_INTERVAL_MS);
+	}
+	/**
+	* Gives up on a request that the server has stopped waiting for, so that it does not hold up the others.
+	* When the server did not say how long it waits, the request can still be answered.
+	*/
+	expireRequest(id, serverGaveUp) {
+		if (serverGaveUp) this.forgetRequest(id);
+		else this.stopWaitingFor(id);
+		if (this.activeRequest?.id === id) this.activeRequest = null;
+		this.serveNextRequest();
+	}
+	forgetRequest(id) {
+		const context = this.requestContexts.get(id);
+		if (!context) return;
+		clearTimeout(context.expiry);
+		this.requestContexts.delete(id);
+		this.stopWaitingFor(id);
+		if (this.currentRequestContextId === id) this.currentRequestContextId = this.activeRequest?.id ?? "";
+	}
+	stopWaitingFor(id) {
+		const index = this.waitingRequestIds.indexOf(id);
+		if (index >= 0) this.waitingRequestIds.splice(index, 1);
+	}
+	dropRequests() {
+		for (const context of this.requestContexts.values()) clearTimeout(context.expiry);
+		if (this.handlerCheck !== null) clearTimeout(this.handlerCheck);
+		this.requestContexts.clear();
+		this.waitingRequestIds.length = 0;
+		this.activeRequest = null;
+		this.handlerCheck = null;
+		this.currentRequestContextId = "";
 	}
 	recordLogMessage(message) {
 		const parsed = this.parseLogEntry(message);
 		if (isLogLike(parsed)) this.httpLogs.push(parsed);
-	}
-	startRequestHat() {
-		Scratch.vm?.runtime?.startHats?.(HTTP_REQUEST_HAT_OPCODE);
 	}
 	parseLogEntry(value) {
 		try {
@@ -1540,7 +1650,10 @@ function escapeHtml(value){return value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<'
 			opcode: block.opcode,
 			blockType: Scratch.BlockType[block.blockType],
 			text: Scratch.translate(block.text),
-			...block.blockType === "HAT" ? { isEdgeActivated: false } : {},
+			...block.opcode === HTTP_REQUEST_HAT ? {
+				isEdgeActivated: false,
+				shouldRestartExistingThreads: true
+			} : {},
 			arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, argument]) => [name, {
 				type: Scratch.ArgumentType[argument.type],
 				defaultValue: argument.defaultValue

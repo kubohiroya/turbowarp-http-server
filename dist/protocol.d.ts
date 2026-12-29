@@ -44,6 +44,8 @@ export interface BridgeRequestMessage {
     headers: Record<string, string[]>;
     body: BridgeBody;
     clientAddress: string;
+    /** How long the server waits for the response. Servers up to 0.11.0 do not send it. */
+    timeoutMs?: number;
     auth?: BridgeAuthContext;
 }
 export interface BridgeResponseMessage {

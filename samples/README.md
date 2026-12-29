@@ -17,7 +17,7 @@ Node.js 24以上とこのrepoのCLI bridge（依存hono/@hono/node-server/wsをi
 自動検証は無音（browser `--mute-audio`）で実施し、音声再生・カメラ・外部サービスを自動起動しません。
 
 
-リクエストが届くと `when HTTP request received` のスクリプトが始まり、`respond with text` で返します。
+このデモは `when HTTP request received` hat で受け、`respond with text` で返します。0.11.0 以前の拡張では、この hat が動かず504になります。
 
 ## 編集と再生成
 

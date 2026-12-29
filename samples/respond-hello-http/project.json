@@ -267,7 +267,7 @@
         "b17": {
           "opcode": "data_setvariableto",
           "next": "b18",
-          "parent": "on-request",
+          "parent": "when-request",
           "inputs": {
             "VALUE": [
               2,
@@ -394,7 +394,7 @@
           "shadow": false,
           "topLevel": false
         },
-        "on-request": {
+        "when-request": {
           "opcode": "kubohiroyaturbowarphttpserver_whenHttpRequestReceived",
           "next": "b17",
           "parent": null,
@@ -402,8 +402,8 @@
           "fields": {},
           "shadow": false,
           "topLevel": true,
-          "x": 860,
-          "y": 240
+          "x": 580,
+          "y": 90
         }
       },
       "comments": {},
