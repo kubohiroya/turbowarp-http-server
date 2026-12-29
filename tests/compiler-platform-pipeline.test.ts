@@ -173,6 +173,56 @@ describe('IR v2 platform pipeline', () => {
     expect(before.entryModule).toBe('./core.generated.js');
   });
 
+  it.each([
+    ['a', true],
+    ['my_app-2', true],
+    ['x'.repeat(63), true],
+    ['x'.repeat(64), false],
+    ['My-App', false],
+    ['-app', false],
+    ['掲示板', false],
+    ['a"b', false]
+  ])('accepts %s as a Worker name: %s', (name, accepted) => {
+    const result = compileDeployIrV2({...kvsApp(), name}, {target: 'cloudflare-workers'});
+
+    expect(result.ok ? [] : result.diagnostics.map(({code}) => code)).toEqual(
+      accepted ? [] : ['TW2_TARGET_NAME_INVALID']
+    );
+  });
+
+  it.each([
+    ['x'.repeat(55), true],
+    ['x'.repeat(56), false],
+    ['my_app', false]
+  ])('accepts %s for an application with an R2 bucket: %s', (name, accepted) => {
+    const ir: DeployIrV2 = {
+      version: 2,
+      name,
+      auth: {kind: 'none'},
+      capabilities: [{kind: 'object-storage'}, {kind: 'streaming-body'}],
+      routes: [{
+        id: 'upload', method: 'PUT', path: '/objects', auth: 'public',
+        body: [
+          {
+            kind: 'request-body-binary', maxBytes: 1024,
+            result: {id: 'body', type: {kind: 'resource', resourceType: 'binary-body'}}
+          },
+          {
+            kind: 'asset-object-put', locator: {namespace: 'asset', key: 'fixture.bin'}, body: 'body',
+            metadata: {contentType: 'application/octet-stream'}, maxBytes: 1024,
+            result: {id: 'stored', type: {kind: 'value', valueType: 'binary-ref'}}
+          },
+          {kind: 'respond', format: 'json', body: {kind: 'binding', valueType: 'binary-ref', binding: 'stored'}}
+        ]
+      }]
+    };
+    const result = compileDeployIrV2(ir, {target: 'cloudflare-workers'});
+
+    expect(result.ok ? [] : result.diagnostics.map(({code}) => code)).toEqual(
+      accepted ? [] : ['TW2_TARGET_NAME_INVALID']
+    );
+  });
+
   it('maps the KVS capability to D1 or Firestore without coupling IR to either target', () => {
     const cloudflare = compileDeployIrV2(kvsApp(), {target: 'cloudflare-workers'});
     const firebase = compileDeployIrV2(kvsApp(), {target: 'firebase-functions'});

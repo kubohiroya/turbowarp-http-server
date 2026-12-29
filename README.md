@@ -93,8 +93,11 @@ The same CLI can also compile a project into deployment artifacts. `--target` is
 turbowarp-http-server compile \
   --input ./project.json \
   --output ./generated-worker \
+  --name my-app \
   --target cloudflare-workers
 ```
+
+`--name` names the Worker and its D1/R2 resources. Give each project its own name: without it every project is called `turbowarp-worker`, and deploying a second one replaces the first.
 
 See the [compiler design](docs/cloudflare-worker-compiler.ja.md) for the details.
 

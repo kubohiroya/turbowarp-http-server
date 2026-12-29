@@ -103,8 +103,11 @@ turbowarp-http-server \
 turbowarp-http-server compile \
   --input ./project.json \
   --output ./generated-worker \
+  --name my-app \
   --target cloudflare-workers
 ```
+
+`--name` は、Worker と D1／R2 の名前になります。作品ごとに別の名前を付けてください。省略するとどの作品も `turbowarp-worker` になり、2つ目を公開すると1つ目が置き換わります。
 
 詳しくは [TurboWarp → Cloudflare Workers/Hono コンパイラ設計](docs/cloudflare-worker-compiler.ja.md) を参照してください。
 
