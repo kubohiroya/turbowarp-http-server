@@ -11,7 +11,7 @@ MVPで許可するblockは次の範囲です。
 - HTTP request hat（全requestを受ける`when HTTP request received`と、methodとpathを指定する`when HTTP [METHOD] [PATH] is requested`）、request field／query／header reporter
 - response status／header／terminal response
 - request-local handler variable
-- HTTP method guardとしてのtop-level `control_if`
+- HTTP methodとpathのguardとしてのtop-level `control_if`。`<current HTTP method = GET>`、または`<<current HTTP method = GET> and <current request path = /works>>`の形に限る。pathは小文字のliteralで、指定したときはsprite名の代わりにrouteのpathになる
 - string join等、loweringが定義されたpure expression
 - literal `0..1000`の`control_repeat`
 - lock済みmanifestで`server.supported: true`かつcompiler allowlistとsignatureが一致するoperation
@@ -35,12 +35,12 @@ project内に存在してもHTTP request hatから到達しないbrowser script�
 | hat | IRのmethodとpath |
 | --- | --- |
 | `whenHttpRouteRequested` | hatに書いたmethod（`any method`は`ALL`）とpath。`:name`はpath parameter |
-| `whenHttpRequestReceived` | Stageは`/`、spriteは名前から作る`/<name>`。methodはtop-level method guard、なければ`ALL` |
+| `whenHttpRequestReceived` | top-level guardのmethodとpath。pathの指定がなければStageは`/`、spriteは名前から作る`/<name>`。methodの指定がなければ`ALL` |
 
 - `whenHttpRouteRequested`のrouteを具体的なpathから順に並べ、その後に`whenHttpRequestReceived`のrouteを置きます。browser bridgeの選び方と同じ順です。規則は`src/http-routes.ts`をextensionとcompilerで共有します。
 - pathがliteralでない、または使えない文字を含む場合は`TW2_ROUTE_INVALID`です。
 - 同じrequestを受け持つrouteが2つあれば`TW2_DUPLICATE_ROUTE`です。`/posts/:id`と`/posts/:name`も重複とみなします。
-- `whenHttpRequestReceived`は、browser bridgeでは全requestを受けるため、変換後のpathを`TW2_ROUTE_FROM_NAME`の警告で示します。生成は止めません。
+- `whenHttpRequestReceived`は、browser bridgeでは全requestを受けるため、guardにpathがなければ、名前から決まるpathを`TW2_ROUTE_FROM_NAME`の警告で示します。生成は止めません。
 
 ## Handler variableとtyped binding
 

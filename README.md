@@ -243,7 +243,7 @@ The management namespace `/_tw-http/` is reserved and is not treated as an asset
 
 ### The hat for every request
 
-`when HTTP request received` starts when none of the hats above matches. In TurboWarp, this hat starts in every sprite for every path. After conversion, the name of the sprite decides the path: the Stage serves only `/`, and a sprite named `camera` only `/camera`. A name without Latin letters or digits becomes `/sprite`. Conversion reports the path with `TW2_ROUTE_FROM_NAME`. Use the hat with a method and a path in projects that you convert.
+`when HTTP request received` starts when none of the hats above matches. In TurboWarp, this hat starts in every sprite for every path. After conversion, the name of the sprite decides the path: the Stage serves only `/`, and a sprite named `camera` only `/camera`. A name without Latin letters or digits becomes `/sprite`. Conversion reports the path with `TW2_ROUTE_FROM_NAME`. Use the hat with a method and a path in projects that you convert. To choose the path with this hat, put a single `if` under it whose condition is `<current HTTP method = GET> and <current request path = /works>` (lower case only).
 
 Showing or hiding a sprite does not affect either hat.
 

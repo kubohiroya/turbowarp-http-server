@@ -204,7 +204,7 @@ resource response は `Content-Type`、`Content-Length`、可能な場合は `ET
 
 ### すべての request を受けるハット
 
-`when HTTP request received` は、上のハットがどれも当てはまらないときに始まります。TurboWarp では、すべての Sprite のこのハットが、どの path でも始まります。一方、変換後は Sprite の名前で path が決まり、Stage は `/`、Sprite `camera` は `/camera` だけを受け持ちます。英数字を含まない名前は `/sprite` になります。変換時には `TW2_ROUTE_FROM_NAME` でこの path を表示します。変換する作品には、経路を指定するハットを使ってください。
+`when HTTP request received` は、上のハットがどれも当てはまらないときに始まります。TurboWarp では、すべての Sprite のこのハットが、どの path でも始まります。一方、変換後は Sprite の名前で path が決まり、Stage は `/`、Sprite `camera` は `/camera` だけを受け持ちます。英数字を含まない名前は `/sprite` になります。変換時には `TW2_ROUTE_FROM_NAME` でこの path を表示します。変換する作品には、経路を指定するハットを使ってください。このハットのまま path を選ぶには、直下の `もし` の条件を `<current HTTP method = GET> かつ <current request path = /works>` の形にします（英字は小文字だけ）。
 
 Sprite の「表示する」「隠す」は、どちらのハットにも影響しません。
 

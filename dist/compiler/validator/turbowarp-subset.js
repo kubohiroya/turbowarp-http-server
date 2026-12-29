@@ -1,4 +1,5 @@
 import { extensionConfig } from '../../config.js';
+import { readRouteGuard } from '../route-guard.js';
 import { DEFAULT_SERVER_SUBSET_POLICY } from './types.js';
 const HTTP_PREFIX = `${extensionConfig.id}_`;
 const HTTP_HAT = `${HTTP_PREFIX}whenHttpRequestReceived`;
@@ -43,25 +44,23 @@ export function validateTurboWarpServerSubset(value, registry, policy = DEFAULT_
         const targetName = typeof target.name === 'string' ? target.name : `target-${targetIndex}`;
         const blocks = blockMap(target.blocks);
         const reachable = reachableHandlerBlocks(blocks);
-        const methodGuardBlocks = new Set();
+        const routeGuardBlocks = new Set();
         for (const id of reachable) {
-            if (blocks[id]?.opcode === 'control_if' && isMethodGuard(blocks, id)) {
-                methodGuardBlocks.add(id);
-                const condition = inputBlockId(inputMap(blocks[id]?.inputs).CONDITION, blocks);
-                if (condition !== null)
-                    methodGuardBlocks.add(condition);
-            }
+            const guard = routeGuard(blocks, id);
+            if (guard !== null)
+                for (const guardId of [id, ...guard.blockIds])
+                    routeGuardBlocks.add(guardId);
         }
         for (const id of reachable) {
             const block = blocks[id];
             if (block === undefined || typeof block.opcode !== 'string')
                 continue;
-            validateBlock(blocks, id, block, targetIndex, targetName, methodGuardBlocks, registry, policy, diagnostics);
+            validateBlock(blocks, id, block, targetIndex, targetName, routeGuardBlocks, registry, policy, diagnostics);
         }
     });
     return diagnostics;
 }
-function validateBlock(blocks, id, block, targetIndex, targetName, methodGuardBlocks, registry, policy, diagnostics) {
+function validateBlock(blocks, id, block, targetIndex, targetName, routeGuardBlocks, registry, policy, diagnostics) {
     const opcode = block.opcode;
     const sourceRef = { targetIndex, targetName, blockId: id, opcode };
     const routeId = `project:${targetIndex}:${targetName}`;
@@ -96,8 +95,8 @@ function validateBlock(blocks, id, block, targetIndex, targetName, methodGuardBl
         }
         return;
     }
-    if (opcode === 'control_if' && !methodGuardBlocks.has(id)) {
-        addDiagnostic(diagnostics, routeId, sourceRef, 'TW2_CONTROL_FLOW_UNSUPPORTED', 'Scratch control_if is not lowered by the MVP frontend except for the top-level HTTP method guard.', 'Scratch truthiness and branch binding semantics are not inferred.', 'Use the supported method guard or direct typed IR input.');
+    if (opcode === 'control_if' && !routeGuardBlocks.has(id)) {
+        addDiagnostic(diagnostics, routeId, sourceRef, 'TW2_CONTROL_FLOW_UNSUPPORTED', 'Scratch control_if is not lowered by the MVP frontend except for the top-level guard on the HTTP method and path.', 'Scratch truthiness and branch binding semantics are not inferred.', 'Use the supported method and path guard or direct typed IR input.');
         return;
     }
     if (opcode === 'control_if_else') {
@@ -107,7 +106,7 @@ function validateBlock(blocks, id, block, targetIndex, targetName, methodGuardBl
     if (HTTP_HATS.has(opcode) ||
         HTTP_SERVER_OPCODES.has(opcode) ||
         opcode === 'operator_join' ||
-        methodGuardBlocks.has(id)) {
+        routeGuardBlocks.has(id)) {
         return;
     }
     const manifestEntry = registry?.byProjectOpcode.get(opcode);
@@ -142,31 +141,15 @@ function reachableHandlerBlocks(blocks) {
     }
     return reachable;
 }
-function isMethodGuard(blocks, id) {
+function routeGuard(blocks, id) {
     const block = blocks[id];
     if (block?.opcode !== 'control_if' || block.next !== null)
-        return false;
+        return null;
     const parent = typeof block.parent === 'string' ? blocks[block.parent] : undefined;
     if (parent?.opcode !== HTTP_HAT)
-        return false;
+        return null;
     const conditionId = inputBlockId(inputMap(block.inputs).CONDITION, blocks);
-    if (conditionId === null)
-        return false;
-    const condition = blocks[conditionId];
-    if (condition?.opcode !== 'operator_equals')
-        return false;
-    const inputs = inputMap(condition.inputs);
-    return [
-        [inputs.OPERAND1, inputs.OPERAND2],
-        [inputs.OPERAND2, inputs.OPERAND1]
-    ].some(([reporterInput, literalInput]) => {
-        const reporterId = inputBlockId(reporterInput, blocks);
-        const reporter = reporterId === null ? undefined : blocks[reporterId];
-        const method = primitiveLiteral(literalInput);
-        return (reporter?.opcode === `${HTTP_PREFIX}currentHttpMethod` &&
-            typeof method === 'string' &&
-            ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].includes(method.toUpperCase()));
-    });
+    return conditionId === null ? null : readRouteGuard(blocks, conditionId);
 }
 function repeatNestingDepth(blocks, id) {
     let depth = 1;

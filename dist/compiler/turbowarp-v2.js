@@ -1,6 +1,7 @@
 import { extensionConfig } from '../config.js';
 import { DEPLOY_IR_V2_VERSION } from './ir-v2/types.js';
 import { compareHttpRoutes, httpRouteKey, parseHttpRoute } from '../http-routes.js';
+import { readRouteGuard } from './route-guard.js';
 import { isKvsEntry, KvsLoweringContext } from './kvs/lowering.js';
 import { lowerNamedBodyResponse } from './named-body/lowering.js';
 import { isStructuredDataEntry, STRUCTURED_DATA_FAILURE_FIELD, StructuredDataLoweringContext } from './structured-data/lowering.js';
@@ -11,7 +12,6 @@ const PREFIX = `${extensionConfig.id}_`;
 const HAT_OPCODE = `${PREFIX}whenHttpRequestReceived`;
 const ROUTE_HAT_OPCODE = `${PREFIX}whenHttpRouteRequested`;
 const NAMED_RESPONSE_OPCODE = `${PREFIX}respondWithNamedBody`;
-const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 /** Compiles the locked server-executable TurboWarp subset directly into typed IR v2. */
 export function compileTurboWarpProjectV2(value, registry) {
     const subsetDiagnostics = validateTurboWarpServerSubset(value, registry).map(toCompilerDiagnostic);
@@ -58,16 +58,19 @@ export function compileTurboWarpProjectV2(value, registry) {
                     explicitRoutes.push({ route, ir });
                 continue;
             }
-            warnings.push({
-                severity: 'warning',
-                code: 'TW2_ROUTE_FROM_NAME',
-                message: `After conversion this hat only answers ${path}, although in TurboWarp it receives every request. ` +
-                    'Use "when HTTP [METHOD] [PATH] is requested" to choose the path.',
-                sourceRef: hatSource
-            });
             const first = blocks[firstId];
+            const conditionId = first?.opcode === 'control_if' ? inputBlockId(inputMap(first.inputs).CONDITION) : null;
+            if (conditionId === null || readRouteGuard(blocks, conditionId)?.path === undefined) {
+                warnings.push({
+                    severity: 'warning',
+                    code: 'TW2_ROUTE_FROM_NAME',
+                    message: `After conversion this hat only answers ${path}, although in TurboWarp it receives every request. ` +
+                        'Use "when HTTP [METHOD] [PATH] is requested" to choose the path.',
+                    sourceRef: hatSource
+                });
+            }
             const route = first?.opcode === 'control_if'
-                ? compileMethodGuard(context, firstId, path, hatSource, routeIndex, structured)
+                ? compileRouteGuard(context, firstId, path, hatSource, routeIndex, structured)
                 : compileRouteBody(context, firstId, 'ALL', path, hatSource, routeIndex, structured);
             if (route !== null)
                 routes.push(route);
@@ -114,23 +117,23 @@ function readRoute(context, hat, hatSource) {
     }
     return route;
 }
-function compileMethodGuard(context, guardId, path, hatSource, routeIndex, structured) {
+function compileRouteGuard(context, guardId, path, hatSource, routeIndex, structured) {
     const guard = context.blocks[guardId];
     if (guard === undefined)
         return null;
     const inputs = inputMap(guard.inputs);
     const conditionId = inputBlockId(inputs.CONDITION);
     const bodyId = inputBlockId(inputs.SUBSTACK);
-    const method = conditionId === null ? null : readMethodCondition(context.blocks, conditionId);
-    if (method === null || bodyId === null) {
-        report(context, 'TW2_UNSUPPORTED_GUARD', 'Top-level control_if must compare current HTTP method with GET, POST, PUT, PATCH, DELETE, or OPTIONS.', sourceRef(context, guardId, 'control_if'));
+    const route = conditionId === null ? null : readRouteGuard(context.blocks, conditionId);
+    if (route === null || bodyId === null) {
+        report(context, 'TW2_UNSUPPORTED_GUARD', 'Top-level control_if must compare current HTTP method with GET, POST, PUT, PATCH, DELETE, or OPTIONS, optionally joined by "and" with current request path = a lower-case literal path.', sourceRef(context, guardId, 'control_if'));
         return null;
     }
     if (blockId(guard.next) !== null) {
-        report(context, 'TW2_UNSUPPORTED_CONTROL_FLOW', 'A method guard must be the only command after the HTTP request hat.', sourceRef(context, guardId, 'control_if'));
+        report(context, 'TW2_UNSUPPORTED_CONTROL_FLOW', 'A route guard must be the only command after the HTTP request hat.', sourceRef(context, guardId, 'control_if'));
         return null;
     }
-    return compileRouteBody(context, bodyId, method, path, hatSource, routeIndex, structured);
+    return compileRouteBody(context, bodyId, route.method, route.path ?? path, hatSource, routeIndex, structured);
 }
 function compileRouteBody(context, firstId, method, path, hatSource, routeIndex, structured) {
     const body = compileStack(context, firstId, structured, true);
@@ -378,25 +381,6 @@ function compileManifestArguments(context, entry, inputs, ownerId, structured) {
         args[argument.id] = expression;
     }
     return args;
-}
-function readMethodCondition(blocks, id) {
-    const condition = blocks[id];
-    if (condition?.opcode !== 'operator_equals')
-        return null;
-    const inputs = inputMap(condition.inputs);
-    for (const [reporterInput, literalInput] of [
-        [inputs.OPERAND1, inputs.OPERAND2],
-        [inputs.OPERAND2, inputs.OPERAND1]
-    ]) {
-        const reporterId = inputBlockId(reporterInput);
-        const reporter = reporterId === null ? undefined : blocks[reporterId];
-        if (reporter?.opcode !== `${PREFIX}currentHttpMethod`)
-            continue;
-        const method = literalValue(literalInput).toUpperCase();
-        if (METHODS.has(method))
-            return method;
-    }
-    return null;
 }
 function namedArguments(inputs, source) {
     return {

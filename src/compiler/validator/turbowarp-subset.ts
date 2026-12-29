@@ -1,6 +1,7 @@
 import {extensionConfig} from '../../config.js';
 import type {CompilerOpcodeRegistry} from '../manifest/types.js';
 import type {SourceRefV2} from '../ir-v2/types.js';
+import {readRouteGuard, type RouteGuard} from '../route-guard.js';
 import {
   DEFAULT_SERVER_SUBSET_POLICY,
   type ServerSubsetDiagnosticCode,
@@ -77,13 +78,10 @@ export function validateTurboWarpServerSubset(
     const targetName = typeof target.name === 'string' ? target.name : `target-${targetIndex}`;
     const blocks = blockMap(target.blocks);
     const reachable = reachableHandlerBlocks(blocks);
-    const methodGuardBlocks = new Set<string>();
+    const routeGuardBlocks = new Set<string>();
     for (const id of reachable) {
-      if (blocks[id]?.opcode === 'control_if' && isMethodGuard(blocks, id)) {
-        methodGuardBlocks.add(id);
-        const condition = inputBlockId(inputMap(blocks[id]?.inputs).CONDITION, blocks);
-        if (condition !== null) methodGuardBlocks.add(condition);
-      }
+      const guard = routeGuard(blocks, id);
+      if (guard !== null) for (const guardId of [id, ...guard.blockIds]) routeGuardBlocks.add(guardId);
     }
     for (const id of reachable) {
       const block = blocks[id];
@@ -94,7 +92,7 @@ export function validateTurboWarpServerSubset(
         block,
         targetIndex,
         targetName,
-        methodGuardBlocks,
+        routeGuardBlocks,
         registry,
         policy,
         diagnostics
@@ -110,7 +108,7 @@ function validateBlock(
   block: ScratchBlock,
   targetIndex: number,
   targetName: string,
-  methodGuardBlocks: ReadonlySet<string>,
+  routeGuardBlocks: ReadonlySet<string>,
   registry: CompilerOpcodeRegistry | undefined,
   policy: Readonly<ServerSubsetPolicy>,
   diagnostics: TargetNeutralDiagnostic[]
@@ -205,15 +203,15 @@ function validateBlock(
     }
     return;
   }
-  if (opcode === 'control_if' && !methodGuardBlocks.has(id)) {
+  if (opcode === 'control_if' && !routeGuardBlocks.has(id)) {
     addDiagnostic(
       diagnostics,
       routeId,
       sourceRef,
       'TW2_CONTROL_FLOW_UNSUPPORTED',
-      'Scratch control_if is not lowered by the MVP frontend except for the top-level HTTP method guard.',
+      'Scratch control_if is not lowered by the MVP frontend except for the top-level guard on the HTTP method and path.',
       'Scratch truthiness and branch binding semantics are not inferred.',
-      'Use the supported method guard or direct typed IR input.'
+      'Use the supported method and path guard or direct typed IR input.'
     );
     return;
   }
@@ -233,7 +231,7 @@ function validateBlock(
     HTTP_HATS.has(opcode) ||
     HTTP_SERVER_OPCODES.has(opcode) ||
     opcode === 'operator_join' ||
-    methodGuardBlocks.has(id)
+    routeGuardBlocks.has(id)
   ) {
     return;
   }
@@ -282,29 +280,13 @@ function reachableHandlerBlocks(blocks: BlockMap): Set<string> {
   return reachable;
 }
 
-function isMethodGuard(blocks: BlockMap, id: string): boolean {
+function routeGuard(blocks: BlockMap, id: string): RouteGuard | null {
   const block = blocks[id];
-  if (block?.opcode !== 'control_if' || block.next !== null) return false;
+  if (block?.opcode !== 'control_if' || block.next !== null) return null;
   const parent = typeof block.parent === 'string' ? blocks[block.parent] : undefined;
-  if (parent?.opcode !== HTTP_HAT) return false;
+  if (parent?.opcode !== HTTP_HAT) return null;
   const conditionId = inputBlockId(inputMap(block.inputs).CONDITION, blocks);
-  if (conditionId === null) return false;
-  const condition = blocks[conditionId];
-  if (condition?.opcode !== 'operator_equals') return false;
-  const inputs = inputMap(condition.inputs);
-  return [
-    [inputs.OPERAND1, inputs.OPERAND2],
-    [inputs.OPERAND2, inputs.OPERAND1]
-  ].some(([reporterInput, literalInput]) => {
-    const reporterId = inputBlockId(reporterInput, blocks);
-    const reporter = reporterId === null ? undefined : blocks[reporterId];
-    const method = primitiveLiteral(literalInput);
-    return (
-      reporter?.opcode === `${HTTP_PREFIX}currentHttpMethod` &&
-      typeof method === 'string' &&
-      ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].includes(method.toUpperCase())
-    );
-  });
+  return conditionId === null ? null : readRouteGuard(blocks, conditionId);
 }
 
 function repeatNestingDepth(blocks: BlockMap, id: string): number {
