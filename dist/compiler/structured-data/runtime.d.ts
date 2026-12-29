@@ -37,5 +37,15 @@ export declare function setJsonAtPath(root: JsonValue, path: readonly PathSegmen
 export declare function deleteJsonAtPath(root: JsonValue, path: readonly PathSegmentV2[]): JsonValue;
 export declare function jsonKeysAtPath(root: JsonValue, path: readonly PathSegmentV2[]): string[];
 export declare function jsonLengthAtPath(root: JsonValue, path: readonly PathSegmentV2[]): number;
+export type JsonTypeName = 'null' | 'array' | 'object' | 'string' | 'number' | 'boolean';
+export declare function jsonTypeAtPath(root: JsonValue, path: readonly PathSegmentV2[]): JsonTypeName;
+/** Without an index, the value goes after the last item. */
+export declare function insertJsonAtPath(root: JsonValue, path: readonly PathSegmentV2[], value: JsonValue, index?: {
+    value: unknown;
+}): JsonValue;
+export declare function swapJsonAtPath(root: JsonValue, path: readonly PathSegmentV2[], a: unknown, b: unknown): JsonValue;
+export declare function copyJsonToPath(root: JsonValue, path: readonly PathSegmentV2[], value: JsonValue): JsonValue;
+/** An index as the browser reads it: text counts as the number it says, and nothing is rounded. */
+export declare function arrayPosition(value: unknown, maximum: number): number;
 export declare function structuredIterationEntries(root: JsonValue, path: readonly PathSegmentV2[], maximum: number): StructuredIterationEntry[];
 export declare function compareUnicodeCodePoints(left: string, right: string): number;

@@ -12,17 +12,21 @@ import {loadGeneratedCore} from './conformance/harness.js';
 export const SD = 'kubohiroyastructureddata_';
 export const HTTP = 'kubohiroyaturbowarphttpserver_';
 export const MANIFEST_LOCK = 'tests/fixtures/compiler-manifests/turbowarp-server.lock.json';
+/** The same lock with Structured Data 0.18.0, whose blocks say what a failure does. */
+export const MANIFEST_LOCK_0_18 = 'tests/fixtures/compiler-manifests/structured-data-0.18.lock.json';
 
 /** A literal string, a literal number, or a reporter block. */
 export type InputSpec = string | number | ReporterSpec;
 export interface ReporterSpec {
   opcode: string;
   inputs?: Record<string, InputSpec>;
+  onError?: string;
 }
 export interface StatementSpec {
   opcode: string;
   inputs?: Record<string, InputSpec>;
   substack?: StatementSpec[];
+  onError?: string;
 }
 
 export function block(opcode: string, inputs: Record<string, InputSpec> = {}, substack?: StatementSpec[]): StatementSpec {
@@ -45,7 +49,7 @@ export function respondText(body: InputSpec): StatementSpec {
 
 /** One stage with one HTTP hat whose handler is `statements`, as TurboWarp stores it in project.json. */
 export function turboWarpProject(statements: readonly StatementSpec[]): Record<string, unknown> {
-  const blocks: Record<string, {opcode: string; next: string | null; parent: string | null; topLevel: boolean; inputs: Record<string, unknown>}> = {};
+  const blocks: Record<string, {opcode: string; next: string | null; parent: string | null; topLevel: boolean; inputs: Record<string, unknown>; fields?: Record<string, unknown>}> = {};
   let counter = 0;
   const nextId = (prefix: string) => `${prefix}${(counter += 1)}`;
   const inputsOf = (ownerId: string, inputs: Record<string, InputSpec> = {}): Record<string, unknown> =>
@@ -55,6 +59,7 @@ export function turboWarpProject(statements: readonly StatementSpec[]): Record<s
         if (typeof spec === 'number') return [name, [1, [4, String(spec)]]];
         const id = nextId('reporter');
         blocks[id] = {opcode: spec.opcode, next: null, parent: ownerId, topLevel: false, inputs: {}};
+        if (spec.onError !== undefined) blocks[id].fields = {ON_ERROR: [spec.onError, null]};
         blocks[id].inputs = inputsOf(id, spec.inputs);
         return [name, [3, id, [10, '']]];
       })
@@ -69,7 +74,8 @@ export function turboWarpProject(statements: readonly StatementSpec[]): Record<s
         next: null,
         parent: previous ?? parent,
         topLevel: false,
-        inputs: {}
+        inputs: {},
+        ...(spec.onError === undefined ? {} : {fields: {ON_ERROR: [spec.onError, null]}})
       };
       blocks[id] = current;
       current.inputs = inputsOf(id, spec.inputs);
@@ -88,10 +94,14 @@ export function turboWarpProject(statements: readonly StatementSpec[]): Record<s
   return {targets: [{isStage: true, name: 'Stage', blocks}]};
 }
 
-let registry: Promise<CompilerOpcodeRegistry> | undefined;
+const registries = new Map<string, Promise<CompilerOpcodeRegistry>>();
 
-export function lockedRegistry(): Promise<CompilerOpcodeRegistry> {
-  registry ??= resolveCompilerManifestLock(MANIFEST_LOCK).then((resolved) => resolved.registry);
+export function lockedRegistry(lock = MANIFEST_LOCK): Promise<CompilerOpcodeRegistry> {
+  let registry = registries.get(lock);
+  if (registry === undefined) {
+    registry = resolveCompilerManifestLock(lock).then((resolved) => resolved.registry);
+    registries.set(lock, registry);
+  }
   return registry;
 }
 
@@ -111,9 +121,10 @@ export interface CompileResult {
 /** Frontend lowering followed by the target-neutral validator, as compileToDirectory runs them. */
 export async function compileProject(
   statements: readonly StatementSpec[],
-  transform?: (ir: DeployIrV2) => void
+  transform?: (ir: DeployIrV2) => void,
+  lock = MANIFEST_LOCK
 ): Promise<CompileResult> {
-  const compiled = compileTurboWarpProjectV2(turboWarpProject(statements), await lockedRegistry());
+  const compiled = compileTurboWarpProjectV2(turboWarpProject(statements), await lockedRegistry(lock));
   if (compiled.diagnostics.length > 0) return {ir: compiled.ir, codes: compiled.diagnostics.map(({code}) => code)};
   transform?.(compiled.ir);
   return {ir: compiled.ir, codes: validateDeployIrV2Subset(compiled.ir).map(({code}) => code)};
@@ -122,9 +133,10 @@ export async function compileProject(
 export async function runProject(
   statements: readonly StatementSpec[],
   request: ServerRequest = {},
-  transform?: (ir: DeployIrV2) => void
+  transform?: (ir: DeployIrV2) => void,
+  lock = MANIFEST_LOCK
 ): Promise<ServerOutcome> {
-  const {ir, codes} = await compileProject(statements, transform);
+  const {ir, codes} = await compileProject(statements, transform, lock);
   if (codes.length > 0) return {compile: codes};
   const core = await loadGeneratedCore(ir);
   return outcome(await core.request(serverRequest(request)));
@@ -185,7 +197,7 @@ export interface BrowserUtility {
  * Creates the published browser extension (`@kubohiroya/turbowarp-structured-data/bundle-module`)
  * with the Scratch members it reads. Cast.toString is String, as in scratch-vm.
  */
-export async function createBrowserStructuredData(): Promise<BrowserStructuredData> {
+export async function createBrowserStructuredData(runtime: object = {}): Promise<BrowserStructuredData> {
   const module = (await import('@kubohiroya/turbowarp-structured-data/bundle-module')) as unknown as {
     createExtension(scratch: unknown): BrowserStructuredData;
   };
@@ -198,7 +210,7 @@ export async function createBrowserStructuredData(): Promise<BrowserStructuredDa
       BlockType: {},
       ArgumentType: {},
       translate: String,
-      vm: {runtime: {on() {}, off() {}}}
+      vm: {runtime: {on() {}, off() {}, ...runtime}}
     });
   } finally {
     if (previous === undefined) delete flags.STRUCTURED_DATA_MVP;

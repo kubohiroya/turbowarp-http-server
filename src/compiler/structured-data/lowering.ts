@@ -1,12 +1,15 @@
 import type {CompilerOpcodeRegistryEntry} from '../manifest/types.js';
 import {
   JSON_VALUE_TYPE_V2,
+  STRUCTURED_ATTEMPT_NUMBER_V2,
   type AtomicValueTypeV2,
   type ExpressionIrV2,
   type JsonValue,
   type PathSegmentV2,
   type SourceRefV2,
-  type StatementIrV2
+  type StatementIrV2,
+  type StructuredAttemptTypeV2,
+  type StructuredFailureModeV2
 } from '../ir-v2/types.js';
 import {IrRuntimeError} from '../runtime/error.js';
 import {decodeStructuredJson, parseApplicationJson} from './runtime.js';
@@ -18,6 +21,7 @@ export type StructuredDataLoweringDiagnosticCode =
   | 'TW2_STRUCTURED_DYNAMIC_PATH'
   | 'TW2_STRUCTURED_INVALID_PATH'
   | 'TW2_STRUCTURED_INVALID_MAX'
+  | 'TW2_STRUCTURED_INVALID_INDEX'
   | 'TW2_STRUCTURED_TYPE_MISMATCH'
   | 'TW2_ITERATION_CONTEXT_REQUIRED'
   | 'TW2_UNSUPPORTED_OPERATION';
@@ -39,7 +43,15 @@ export const STRUCTURED_DATA_PACKAGE_NAME = '@kubohiroya/turbowarp-structured-da
  * Exact package versions whose manifest signatures and block semantics this lowering was checked
  * against. Any other locked version stops at the first Structured Data block; nothing falls back.
  */
-export const STRUCTURED_DATA_PACKAGE_VERSIONS: readonly string[] = ['0.11.0-rc.1', '0.11.0', '0.11.1', '0.12.0', '0.12.1', '0.12.2', '0.13.0'];
+export const STRUCTURED_DATA_PACKAGE_VERSIONS: readonly string[] = [
+  '0.11.0-rc.1', '0.11.0', '0.11.1', '0.12.0', '0.12.1', '0.12.2', '0.13.0', '0.13.1', '0.13.2',
+  '0.14.0', '0.14.1', '0.15.0', '0.15.1', '0.16.0', '0.16.1', '0.16.2', '0.17.0', '0.17.1', '0.18.0'
+];
+
+/** Where a project saves what a failed block does. A block without it continues. */
+export const STRUCTURED_DATA_FAILURE_FIELD = 'ON_ERROR';
+/** The versions with that setting. In every other one, a failure ends the script. */
+const FAILURE_MODE_VERSIONS: ReadonlySet<string> = new Set(['0.17.0', '0.17.1', '0.18.0']);
 
 /** Server-supported operations of the manifest that later phases of the named-values design lower. */
 const LATER_PHASE_OPERATIONS: Readonly<Record<string, string>> = {
@@ -61,7 +73,7 @@ export function isStructuredDataEntry(entry: CompilerOpcodeRegistryEntry): boole
 }
 
 /**
- * Lowers Structured Data 0.11 blocks. Named values become request-local IR state: reads go through
+ * Lowers Structured Data blocks. Named values become request-local IR state: reads go through
  * `named-value`, writes through `named-value-set`, and every path operation is one of the existing
  * immutable json nodes between them.
  */
@@ -76,6 +88,19 @@ export class StructuredDataLoweringContext {
   }
 
   public lowerReporter(
+    entry: CompilerOpcodeRegistryEntry,
+    args: StructuredDataArguments,
+    sourceRef: SourceRefV2,
+    failureField?: unknown
+  ): ExpressionIrV2 | undefined {
+    const value = this.reporterValue(entry, args, sourceRef);
+    const onFailure = failureMode(entry, failureField);
+    // The reporters of the current iteration cannot fail: a loop around them is checked here.
+    if (value === undefined || onFailure === undefined || args.NAME === undefined && args.PATH === undefined) return value;
+    return {kind: 'structured-attempt', valueType: attemptType(value), value, onFailure, sourceRef};
+  }
+
+  private reporterValue(
     entry: CompilerOpcodeRegistryEntry,
     args: StructuredDataArguments,
     sourceRef: SourceRefV2
@@ -114,7 +139,8 @@ export class StructuredDataLoweringContext {
       case 'structuredData.getText':
       case 'structuredData.has':
       case 'structuredData.keys':
-      case 'structuredData.length': {
+      case 'structuredData.length':
+      case 'structuredData.typeAtPath': {
         const name = this.name(args, sourceRef);
         const path = this.literalPath(args.PATH, inputSource(sourceRef, 'PATH'));
         if (name === undefined || path === undefined) return undefined;
@@ -125,6 +151,7 @@ export class StructuredDataLoweringContext {
         if (operation === 'structuredData.keys') {
           return jsonStringify({kind: 'json-keys', valueType: 'json-array', root, path, sourceRef}, sourceRef);
         }
+        if (operation === 'structuredData.typeAtPath') return {kind: 'json-type', valueType: 'string', root, path, sourceRef};
         return {kind: 'json-length', valueType: 'number', root, path, sourceRef};
       }
       default:
@@ -135,8 +162,19 @@ export class StructuredDataLoweringContext {
   public lowerStatement(
     entry: CompilerOpcodeRegistryEntry,
     args: StructuredDataArguments,
-    sourceRef: SourceRefV2
+    sourceRef: SourceRefV2,
+    failureField?: unknown
   ): StatementIrV2 | undefined {
+    const statement = this.command(entry, args, sourceRef);
+    const onFailure = failureMode(entry, failureField);
+    return statement === undefined || onFailure === undefined ? statement : {...statement, onFailure};
+  }
+
+  private command(
+    entry: CompilerOpcodeRegistryEntry,
+    args: StructuredDataArguments,
+    sourceRef: SourceRefV2
+  ): Extract<StatementIrV2, {kind: 'named-value-set' | 'named-value-delete'}> | undefined {
     const operation = this.operation(entry, sourceRef);
     if (operation === undefined) return undefined;
     switch (operation) {
@@ -193,6 +231,50 @@ export class StructuredDataLoweringContext {
           sourceRef
         };
       }
+      case 'structuredData.appendJson':
+      case 'structuredData.insertJson': {
+        // Like parse JSON, the browser decodes VALUE, with the codec limits, before it checks NAME.
+        if (args.VALUE === undefined) return this.missingArgument('VALUE', sourceRef);
+        const value = this.decodeText(args.VALUE, inputSource(sourceRef, 'VALUE'));
+        const name = this.name(args, sourceRef);
+        const path = this.literalPath(args.PATH, inputSource(sourceRef, 'PATH'));
+        const inserts = operation === 'structuredData.insertJson';
+        const index = inserts ? this.index(args, 'INDEX', sourceRef) : undefined;
+        if (value === undefined || name === undefined || path === undefined || (inserts && index === undefined)) return undefined;
+        return this.update(name, {
+          kind: 'json-insert',
+          valueType: JSON_VALUE_TYPE_V2,
+          value,
+          root: namedValue(name, sourceRef),
+          path,
+          ...(index === undefined ? {} : {index}),
+          sourceRef
+        }, sourceRef);
+      }
+      case 'structuredData.swapItems': {
+        const name = this.name(args, sourceRef);
+        const path = this.literalPath(args.PATH, inputSource(sourceRef, 'PATH'));
+        const a = this.index(args, 'A', sourceRef);
+        const b = this.index(args, 'B', sourceRef);
+        if (name === undefined || path === undefined || a === undefined || b === undefined) return undefined;
+        const root = namedValue(name, sourceRef);
+        return this.update(name, {kind: 'json-swap', valueType: JSON_VALUE_TYPE_V2, root, path, a, b, sourceRef}, sourceRef);
+      }
+      case 'structuredData.copyAtPath': {
+        const from = this.name(args, sourceRef, 'FROM');
+        const source = this.literalPath(args.SOURCE, inputSource(sourceRef, 'SOURCE'));
+        const name = this.name(args, sourceRef);
+        const path = this.literalPath(args.PATH, inputSource(sourceRef, 'PATH'));
+        if (from === undefined || source === undefined || name === undefined || path === undefined) return undefined;
+        return this.update(name, {
+          kind: 'json-copy',
+          valueType: JSON_VALUE_TYPE_V2,
+          value: jsonGet(namedValue(from, sourceRef), source, sourceRef),
+          root: namedValue(name, sourceRef),
+          path,
+          sourceRef
+        }, sourceRef);
+      }
       case 'structuredData.deleteData': {
         const name = this.name(args, sourceRef);
         return name === undefined ? undefined : {kind: 'named-value-delete', name, sourceRef};
@@ -206,7 +288,8 @@ export class StructuredDataLoweringContext {
     entry: CompilerOpcodeRegistryEntry,
     args: StructuredDataArguments,
     sourceRef: SourceRefV2,
-    lowerBody: (context: StructuredDataLoweringContext) => StatementIrV2[]
+    lowerBody: (context: StructuredDataLoweringContext) => StatementIrV2[],
+    failureField?: unknown
   ): StatementIrV2 | undefined {
     const operation = this.operation(entry, sourceRef);
     if (operation !== 'structuredData.forEach') {
@@ -222,7 +305,40 @@ export class StructuredDataLoweringContext {
     const body = lowerBody(nested);
     // json-for-each evaluates its root once, so the loop walks the value as it was when the loop
     // started, as the browser does by copying the entries out before the first iteration.
-    return {kind: 'json-for-each', loopId, root: namedValue(name, sourceRef), path, maxIterations, body, sourceRef};
+    const onFailure = failureMode(entry, failureField);
+    return {
+      kind: 'json-for-each',
+      loopId,
+      root: namedValue(name, sourceRef),
+      path,
+      maxIterations,
+      body,
+      ...(onFailure === undefined ? {} : {onFailure}),
+      sourceRef
+    };
+  }
+
+  private update(
+    name: ExpressionIrV2,
+    value: ExpressionIrV2,
+    sourceRef: SourceRefV2
+  ): Extract<StatementIrV2, {kind: 'named-value-set'}> {
+    return {kind: 'named-value-set', name, value, schema: 'keep', sourceRef};
+  }
+
+  /** An index may be any expression; a literal that no array has is known to fail. */
+  private index(args: StructuredDataArguments, input: string, sourceRef: SourceRefV2): ExpressionIrV2 | undefined {
+    const index = args[input];
+    if (index === undefined) return this.missingArgument(input, sourceRef);
+    if (index.kind !== 'literal' || (Number.isSafeInteger(index.value) && (index.value as number) >= 0)) return index;
+    this.report(
+      'TW2_STRUCTURED_INVALID_INDEX',
+      `Structured Data ${input} must be a whole number of 0 or more.`,
+      'The browser extension rejects any other index with INDEX_OUT_OF_RANGE.',
+      'Count items from 0.',
+      inputSource(sourceRef, input)
+    );
+    return undefined;
   }
 
   private operation(entry: CompilerOpcodeRegistryEntry, sourceRef: SourceRefV2): string | undefined {
@@ -260,23 +376,23 @@ export class StructuredDataLoweringContext {
   }
 
   /** NAME may be any expression; only a literal that is empty after trimming is known to fail. */
-  private name(args: StructuredDataArguments, sourceRef: SourceRefV2): ExpressionIrV2 | undefined {
-    const name = args.NAME;
-    if (name === undefined) return this.missingArgument('NAME', sourceRef);
+  private name(args: StructuredDataArguments, sourceRef: SourceRefV2, input = 'NAME'): ExpressionIrV2 | undefined {
+    const name = args[input];
+    if (name === undefined) return this.missingArgument(input, sourceRef);
     if (isLiteralText(name) && name.value.trim().length === 0) {
       this.report(
         'TW2_STRUCTURED_INVALID_NAME',
         'Structured Data name literal is empty.',
         'The browser extension trims the name and rejects an empty one with INVALID_NAME.',
         'Give the value a non-empty name.',
-        inputSource(sourceRef, 'NAME')
+        inputSource(sourceRef, input)
       );
       return undefined;
     }
     return name;
   }
 
-  /** parse JSON TEXT: a literal is decoded now with the codec limits, anything else at runtime. */
+  /** Text the browser reads with its codec: a literal is decoded now with the codec limits, anything else at runtime. */
   private decodeText(expression: ExpressionIrV2, sourceRef: SourceRefV2): ExpressionIrV2 | undefined {
     if (!isLiteralText(expression)) {
       return {kind: 'structured-decode', valueType: JSON_VALUE_TYPE_V2, format: 'json', text: expression, sourceRef};
@@ -417,6 +533,16 @@ export class StructuredDataLoweringContext {
   ): void {
     this.diagnostics.push({severity: 'error', code, message, reason, suggestion, sourceRef});
   }
+}
+
+function failureMode(entry: CompilerOpcodeRegistryEntry, field: unknown): StructuredFailureModeV2 | undefined {
+  if (!FAILURE_MODE_VERSIONS.has(entry.packageVersion)) return undefined;
+  return field === 'stop' ? 'stop' : 'continue';
+}
+
+function attemptType({valueType}: ExpressionIrV2): StructuredAttemptTypeV2 {
+  if (valueType === 'number') return structuredClone(STRUCTURED_ATTEMPT_NUMBER_V2);
+  return valueType as StructuredAttemptTypeV2;
 }
 
 function isLiteralText(expression: ExpressionIrV2 | undefined): expression is Extract<ExpressionIrV2, {kind: 'literal'}> & {

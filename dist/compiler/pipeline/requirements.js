@@ -124,11 +124,19 @@ function childExpressions(expression) {
         expression.kind === 'json-has' ||
         expression.kind === 'json-delete' ||
         expression.kind === 'json-keys' ||
-        expression.kind === 'json-length') {
+        expression.kind === 'json-length' ||
+        expression.kind === 'json-type') {
         return [expression.root];
     }
     if (expression.kind === 'json-set')
         return [expression.root, expression.value];
+    if (expression.kind === 'json-copy')
+        return [expression.value, expression.root];
+    if (expression.kind === 'json-insert') {
+        return [expression.value, expression.root, ...(expression.index === undefined ? [] : [expression.index])];
+    }
+    if (expression.kind === 'json-swap')
+        return [expression.root, expression.a, expression.b];
     if (expression.kind === 'kvs-get-text' || expression.kind === 'kvs-has') {
         return [expression.namespace, expression.key];
     }
@@ -138,7 +146,7 @@ function childExpressions(expression) {
         return [expression.name];
     if (expression.kind === 'structured-decode')
         return [expression.text];
-    if (expression.kind === 'json-scalar-text')
+    if (expression.kind === 'json-scalar-text' || expression.kind === 'structured-attempt')
         return [expression.value];
     return [];
 }

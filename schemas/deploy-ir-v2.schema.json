@@ -500,6 +500,71 @@
             "value": {"$ref": "#/$defs/expression"},
             "sourceRef": {"$ref": "#/$defs/sourceRef"}
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "root", "path"],
+          "properties": {
+            "kind": {"const": "json-type"},
+            "valueType": {"const": "string"},
+            "root": {"$ref": "#/$defs/expression"},
+            "path": {"$ref": "#/$defs/path"},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "value", "root", "path"],
+          "properties": {
+            "kind": {"const": "json-insert"},
+            "valueType": {"$ref": "#/$defs/jsonValueType"},
+            "value": {"$ref": "#/$defs/expression"},
+            "root": {"$ref": "#/$defs/expression"},
+            "path": {"$ref": "#/$defs/path"},
+            "index": {"$ref": "#/$defs/expression"},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "root", "path", "a", "b"],
+          "properties": {
+            "kind": {"const": "json-swap"},
+            "valueType": {"$ref": "#/$defs/jsonValueType"},
+            "root": {"$ref": "#/$defs/expression"},
+            "path": {"$ref": "#/$defs/path"},
+            "a": {"$ref": "#/$defs/expression"},
+            "b": {"$ref": "#/$defs/expression"},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "value", "root", "path"],
+          "properties": {
+            "kind": {"const": "json-copy"},
+            "valueType": {"$ref": "#/$defs/jsonValueType"},
+            "value": {"$ref": "#/$defs/expression"},
+            "root": {"$ref": "#/$defs/expression"},
+            "path": {"$ref": "#/$defs/path"},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "value", "onFailure"],
+          "properties": {
+            "kind": {"const": "structured-attempt"},
+            "valueType": {"enum": ["boolean", "string", "json-text", {"kind": "union", "members": ["number", "string"]}]},
+            "value": {"$ref": "#/$defs/expression"},
+            "onFailure": {"enum": ["continue", "stop"]},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
         }
       ]
     },
@@ -792,6 +857,7 @@
         "path": {"$ref": "#/$defs/path"},
         "maxIterations": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
         "body": {"type": "array", "items": {"$ref": "#/$defs/statement"}},
+        "onFailure": {"enum": ["continue", "stop"]},
         "sourceRef": {"$ref": "#/$defs/sourceRef"}
       }
     },
@@ -804,6 +870,7 @@
         "name": {"$ref": "#/$defs/expression"},
         "value": {"$ref": "#/$defs/expression"},
         "schema": {"enum": ["drop", "keep"]},
+        "onFailure": {"enum": ["continue", "stop"]},
         "sourceRef": {"$ref": "#/$defs/sourceRef"}
       }
     },
@@ -814,6 +881,7 @@
       "properties": {
         "kind": {"const": "named-value-delete"},
         "name": {"$ref": "#/$defs/expression"},
+        "onFailure": {"enum": ["continue", "stop"]},
         "sourceRef": {"$ref": "#/$defs/sourceRef"}
       }
     },

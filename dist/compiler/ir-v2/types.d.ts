@@ -1,5 +1,5 @@
 export declare const DEPLOY_IR_V2_VERSION: 2;
-export declare const IR_V2_EXPRESSION_KINDS: readonly ["literal", "request", "request-value", "concat", "handler-variable", "handler-variable-exists", "handler-variable-names", "kvs-get-text", "kvs-has", "kvs-list-keys", "binding", "json-text-coerce", "json-parse", "json-stringify", "json-is-valid", "json-get", "json-has", "json-set", "json-delete", "json-keys", "json-length", "iteration-key", "iteration-index", "iteration-value", "named-value", "named-value-exists", "structured-decode", "json-scalar-text"];
+export declare const IR_V2_EXPRESSION_KINDS: readonly ["literal", "request", "request-value", "concat", "handler-variable", "handler-variable-exists", "handler-variable-names", "kvs-get-text", "kvs-has", "kvs-list-keys", "binding", "json-text-coerce", "json-parse", "json-stringify", "json-is-valid", "json-get", "json-has", "json-set", "json-delete", "json-keys", "json-length", "json-type", "json-insert", "json-swap", "json-copy", "iteration-key", "iteration-index", "iteration-value", "named-value", "named-value-exists", "structured-decode", "json-scalar-text", "structured-attempt"];
 export declare const IR_V2_STATEMENT_KINDS: readonly ["set-status", "set-header", "remove-header", "set-handler-variable", "change-handler-variable", "delete-handler-variable", "clear-handler-variables", "kvs-set-text", "kvs-delete", "record-create", "record-list", "record-get", "record-delete", "asset-resolve", "request-body-binary", "asset-object-get", "asset-object-put", "asset-object-delete", "if", "bounded-loop", "json-for-each", "named-value-set", "named-value-delete", "respond-binary", "respond-named-body", "respond"];
 export type EffectKindV2 = 'response-write' | 'handler-state-write' | 'record-read' | 'record-write' | 'key-value-read' | 'key-value-write' | 'object-read' | 'object-write' | 'binary-consume' | 'control';
 export declare const IR_V2_STATEMENT_EFFECTS: {
@@ -70,6 +70,11 @@ export type NamedDataScopeV2 = 'target' | 'project';
 export type NamedBodyRepresentationV2 = 'json' | 'yaml' | 'html' | 'markdown' | 'raw';
 /** Structured Data codec formats; phase 1 decodes JSON only. */
 export type StructuredDecodeFormatV2 = 'json';
+/**
+ * What a failed Structured Data block does, as chosen on the block since 0.17: only the block is
+ * skipped, or the script ends. A node without it ends the script, as every block did before 0.17.
+ */
+export type StructuredFailureModeV2 = 'continue' | 'stop';
 /** Whether a named-value write drops (`parse`) or keeps (path update) the binding's schema reference. */
 export type NamedValueSchemaPolicyV2 = 'drop' | 'keep';
 export interface NamedDataReferenceV2 {
@@ -238,6 +243,40 @@ export type ExpressionIrV2 = {
     path: PathSegmentV2[];
     sourceRef?: SourceRefV2;
 } | {
+    kind: 'json-type';
+    valueType: 'string';
+    root: ExpressionIrV2;
+    path: PathSegmentV2[];
+    sourceRef?: SourceRefV2;
+}
+/** Array edits evaluate in the order of their fields, and check the codec limits on the result. */
+ | {
+    kind: 'json-insert';
+    valueType: JsonValueTypeV2;
+    value: ExpressionIrV2;
+    root: ExpressionIrV2;
+    path: PathSegmentV2[];
+    /** Left out to append. */
+    index?: ExpressionIrV2;
+    sourceRef?: SourceRefV2;
+} | {
+    kind: 'json-swap';
+    valueType: JsonValueTypeV2;
+    root: ExpressionIrV2;
+    path: PathSegmentV2[];
+    a: ExpressionIrV2;
+    b: ExpressionIrV2;
+    sourceRef?: SourceRefV2;
+}
+/** Like json-set, but `value` is evaluated before `root`, and the result has the codec limits. */
+ | {
+    kind: 'json-copy';
+    valueType: JsonValueTypeV2;
+    value: ExpressionIrV2;
+    root: ExpressionIrV2;
+    path: PathSegmentV2[];
+    sourceRef?: SourceRefV2;
+} | {
     kind: 'iteration-key';
     valueType: 'string';
     loopId: string;
@@ -273,7 +312,22 @@ export type ExpressionIrV2 = {
     valueType: 'string';
     value: ExpressionIrV2;
     sourceRef?: SourceRefV2;
+}
+/** One reporter block. Skipped after a failure, it is false for a boolean and empty text otherwise. */
+ | {
+    kind: 'structured-attempt';
+    valueType: StructuredAttemptTypeV2;
+    value: ExpressionIrV2;
+    onFailure: StructuredFailureModeV2;
+    sourceRef?: SourceRefV2;
 };
+/** A number becomes a union, because the skipped block reports empty text. */
+type StructuredAttemptNumberV2 = {
+    kind: 'union';
+    members: ['number', 'string'];
+};
+export declare const STRUCTURED_ATTEMPT_NUMBER_V2: StructuredAttemptNumberV2;
+export type StructuredAttemptTypeV2 = 'boolean' | 'string' | 'json-text' | StructuredAttemptNumberV2;
 export type StatementIrV2 = {
     kind: 'set-status';
     status: number;
@@ -373,16 +427,19 @@ export type StatementIrV2 = {
     path: PathSegmentV2[];
     maxIterations: number;
     body: StatementIrV2[];
+    onFailure?: StructuredFailureModeV2;
     sourceRef?: SourceRefV2;
 } | {
     kind: 'named-value-set';
     name: ExpressionIrV2;
     value: ExpressionIrV2;
     schema: NamedValueSchemaPolicyV2;
+    onFailure?: StructuredFailureModeV2;
     sourceRef?: SourceRefV2;
 } | {
     kind: 'named-value-delete';
     name: ExpressionIrV2;
+    onFailure?: StructuredFailureModeV2;
     sourceRef?: SourceRefV2;
 } | {
     kind: 'respond-binary';
@@ -447,3 +504,4 @@ export interface CompilerDiagnosticV2 {
     message: string;
     sourceRef?: SourceRefV2;
 }
+export {};

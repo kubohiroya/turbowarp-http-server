@@ -57,12 +57,19 @@ export const KNOWN_SERVER_OPERATIONS: Readonly<Record<string, ServerOperationSig
     'storage-write',
     false
   ),
-  // Structured Data 0.11.0-rc.1: every server-supported block of the published manifest. Phases 2
+  // Structured Data 0.11 to 0.18: every server-supported block of the published manifest. Phases 2
   // (YAML) and 3 (schema) are listed so the whole manifest registers; their lowering still stops.
   'structuredData.addSchemaProperty': signature(
     'addSchemaProperty',
     'COMMAND',
     [stringArgument('PROPERTY'), stringArgument('REQUIRED'), stringArgument('TYPE')],
+    'void',
+    'state'
+  ),
+  'structuredData.appendJson': signature(
+    'appendJson',
+    'COMMAND',
+    [nameArgument(), pathArgument(), stringArgument('VALUE')],
     'void',
     'state'
   ),
@@ -74,6 +81,13 @@ export const KNOWN_SERVER_OPERATIONS: Readonly<Record<string, ServerOperationSig
     'state'
   ),
   'structuredData.commitSchema': signature('commitSchema', 'COMMAND', [], 'void', 'state'),
+  'structuredData.copyAtPath': signature(
+    'copyAtPath',
+    'COMMAND',
+    [stringArgument('FROM'), nameArgument(), pathArgument(), pathArgument('SOURCE')],
+    'void',
+    'state'
+  ),
   'structuredData.currentGet': signature('currentJsonAtPath', 'REPORTER', [pathArgument()], 'jsonText', 'control'),
   'structuredData.currentGetText': signature('currentTextAtPath', 'REPORTER', [pathArgument()], 'string', 'control'),
   'structuredData.currentIndex': signature('currentIndex', 'REPORTER', [], 'number', 'control'),
@@ -113,6 +127,13 @@ export const KNOWN_SERVER_OPERATIONS: Readonly<Record<string, ServerOperationSig
     'boolean',
     'pure'
   ),
+  'structuredData.insertJson': signature(
+    'insertJson',
+    'COMMAND',
+    [numberArgument('INDEX'), nameArgument(), pathArgument(), stringArgument('VALUE')],
+    'void',
+    'state'
+  ),
   'structuredData.keys': signature('keysAtPath', 'REPORTER', [nameArgument(), pathArgument()], 'jsonText', 'pure'),
   'structuredData.length': signature('lengthAtPath', 'REPORTER', [nameArgument(), pathArgument()], 'number', 'pure'),
   'structuredData.parseJson': signature(
@@ -151,8 +172,16 @@ export const KNOWN_SERVER_OPERATIONS: Readonly<Record<string, ServerOperationSig
     'void',
     'state'
   ),
+  'structuredData.swapItems': signature(
+    'swapItems',
+    'COMMAND',
+    [numberArgument('A'), numberArgument('B'), nameArgument(), pathArgument()],
+    'void',
+    'state'
+  ),
   'structuredData.toJson': signature('toJson', 'REPORTER', [nameArgument()], 'jsonText', 'pure'),
-  'structuredData.toYaml': signature('toYaml', 'REPORTER', [nameArgument()], 'yamlText', 'pure')
+  'structuredData.toYaml': signature('toYaml', 'REPORTER', [nameArgument()], 'yamlText', 'pure'),
+  'structuredData.typeAtPath': signature('typeAtPath', 'REPORTER', [nameArgument(), pathArgument()], 'string', 'pure')
 };
 
 export function validateServerOperationHint(block: CompilerManifestBlock): void {
@@ -204,12 +233,16 @@ function stringArgument(id: string): CompilerManifestArgument {
   return {id, type: STRING};
 }
 
+function numberArgument(id: string): CompilerManifestArgument {
+  return {id, type: NUMBER};
+}
+
 function nameArgument(): CompilerManifestArgument {
   return stringArgument('NAME');
 }
 
-function pathArgument(): CompilerManifestArgument {
-  return {id: 'PATH', type: STRING, normalizesTo: 'pathSegments'};
+function pathArgument(id = 'PATH'): CompilerManifestArgument {
+  return {id, type: STRING, normalizesTo: 'pathSegments'};
 }
 
 function operationMismatch(block: CompilerManifestBlock, operation: string, reason: string): never {

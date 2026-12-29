@@ -7,11 +7,13 @@ export const KNOWN_SERVER_OPERATIONS = {
     'kvs.has': signature('hasKey', 'BOOLEAN', [{ id: 'KEY', type: STRING }, { id: 'NAMESPACE', type: STRING }], 'boolean', 'storage-read'),
     'kvs.listKeys': signature('listKeys', 'REPORTER', [{ id: 'NAMESPACE', type: STRING }], 'json', 'storage-read'),
     'kvs.setText': signature('setValue', 'COMMAND', [{ id: 'KEY', type: STRING }, { id: 'NAMESPACE', type: STRING }, { id: 'VALUE', type: STRING }], 'void', 'storage-write', false),
-    // Structured Data 0.11.0-rc.1: every server-supported block of the published manifest. Phases 2
+    // Structured Data 0.11 to 0.18: every server-supported block of the published manifest. Phases 2
     // (YAML) and 3 (schema) are listed so the whole manifest registers; their lowering still stops.
     'structuredData.addSchemaProperty': signature('addSchemaProperty', 'COMMAND', [stringArgument('PROPERTY'), stringArgument('REQUIRED'), stringArgument('TYPE')], 'void', 'state'),
+    'structuredData.appendJson': signature('appendJson', 'COMMAND', [nameArgument(), pathArgument(), stringArgument('VALUE')], 'void', 'state'),
     'structuredData.beginSchema': signature('beginSchema', 'COMMAND', [stringArgument('EXTRA'), stringArgument('SCHEMA_ID'), stringArgument('VERSION')], 'void', 'state'),
     'structuredData.commitSchema': signature('commitSchema', 'COMMAND', [], 'void', 'state'),
+    'structuredData.copyAtPath': signature('copyAtPath', 'COMMAND', [stringArgument('FROM'), nameArgument(), pathArgument(), pathArgument('SOURCE')], 'void', 'state'),
     'structuredData.currentGet': signature('currentJsonAtPath', 'REPORTER', [pathArgument()], 'jsonText', 'control'),
     'structuredData.currentGetText': signature('currentTextAtPath', 'REPORTER', [pathArgument()], 'string', 'control'),
     'structuredData.currentIndex': signature('currentIndex', 'REPORTER', [], 'number', 'control'),
@@ -27,6 +29,7 @@ export const KNOWN_SERVER_OPERATIONS = {
     'structuredData.has': signature('hasPath', 'BOOLEAN', [nameArgument(), pathArgument()], 'boolean', 'pure'),
     'structuredData.hasData': signature('hasStructuredData', 'BOOLEAN', [nameArgument()], 'boolean', 'pure'),
     'structuredData.hasSchema': signature('hasSchema', 'BOOLEAN', [stringArgument('SCHEMA_ID'), stringArgument('VERSION')], 'boolean', 'pure'),
+    'structuredData.insertJson': signature('insertJson', 'COMMAND', [numberArgument('INDEX'), nameArgument(), pathArgument(), stringArgument('VALUE')], 'void', 'state'),
     'structuredData.keys': signature('keysAtPath', 'REPORTER', [nameArgument(), pathArgument()], 'jsonText', 'pure'),
     'structuredData.length': signature('lengthAtPath', 'REPORTER', [nameArgument(), pathArgument()], 'number', 'pure'),
     'structuredData.parseJson': signature('parseJson', 'COMMAND', [nameArgument(), stringArgument('TEXT')], 'void', 'state'),
@@ -35,8 +38,10 @@ export const KNOWN_SERVER_OPERATIONS = {
     'structuredData.parseYamlWithSchema': signature('parseYamlWithSchema', 'COMMAND', [nameArgument(), stringArgument('SCHEMA_ID'), stringArgument('TEXT'), stringArgument('VERSION')], 'void', 'state'),
     'structuredData.schemaOf': signature('schemaOf', 'REPORTER', [nameArgument()], 'jsonText', 'pure'),
     'structuredData.set': signature('setJsonAtPath', 'COMMAND', [nameArgument(), pathArgument(), stringArgument('VALUE')], 'void', 'state'),
+    'structuredData.swapItems': signature('swapItems', 'COMMAND', [numberArgument('A'), numberArgument('B'), nameArgument(), pathArgument()], 'void', 'state'),
     'structuredData.toJson': signature('toJson', 'REPORTER', [nameArgument()], 'jsonText', 'pure'),
-    'structuredData.toYaml': signature('toYaml', 'REPORTER', [nameArgument()], 'yamlText', 'pure')
+    'structuredData.toYaml': signature('toYaml', 'REPORTER', [nameArgument()], 'yamlText', 'pure'),
+    'structuredData.typeAtPath': signature('typeAtPath', 'REPORTER', [nameArgument(), pathArgument()], 'string', 'pure')
 };
 export function validateServerOperationHint(block) {
     const operation = block.server?.irOperation;
@@ -79,11 +84,14 @@ function signature(opcode, blockType, argumentsValue, resultType, effect, immuta
 function stringArgument(id) {
     return { id, type: STRING };
 }
+function numberArgument(id) {
+    return { id, type: NUMBER };
+}
 function nameArgument() {
     return stringArgument('NAME');
 }
-function pathArgument() {
-    return { id: 'PATH', type: STRING, normalizesTo: 'pathSegments' };
+function pathArgument(id = 'PATH') {
+    return { id, type: STRING, normalizesTo: 'pathSegments' };
 }
 function operationMismatch(block, operation, reason) {
     throw new CompilerManifestError('TW2_MANIFEST_OPERATION_MISMATCH', `Manifest operation ${operation} on block ${block.opcode} is invalid: ${reason}.`);

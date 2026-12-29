@@ -191,6 +191,67 @@ export function jsonLengthAtPath(root: JsonValue, path: readonly PathSegmentV2[]
   return value.length;
 }
 
+export type JsonTypeName = 'null' | 'array' | 'object' | 'string' | 'number' | 'boolean';
+
+export function jsonTypeAtPath(root: JsonValue, path: readonly PathSegmentV2[]): JsonTypeName {
+  const value = getJsonAtPath(root, path);
+  return value === null ? 'null' : Array.isArray(value) ? 'array' : (typeof value as JsonTypeName);
+}
+
+/** Without an index, the value goes after the last item. */
+export function insertJsonAtPath(
+  root: JsonValue,
+  path: readonly PathSegmentV2[],
+  value: JsonValue,
+  index?: {value: unknown}
+): JsonValue {
+  const items = arrayAtPath(root, path);
+  const at = index === undefined ? items.length : arrayPosition(index.value, items.length);
+  return withinLimits(setJsonAtPath(root, path, [...items.slice(0, at), value, ...items.slice(at)]));
+}
+
+export function swapJsonAtPath(root: JsonValue, path: readonly PathSegmentV2[], a: unknown, b: unknown): JsonValue {
+  const items = arrayAtPath(root, path).slice();
+  const first = arrayPosition(a, items.length - 1);
+  const second = arrayPosition(b, items.length - 1);
+  // The browser changes nothing then, so it does not check the limits either.
+  if (first === second) return root;
+  [items[first], items[second]] = [items[second] as JsonValue, items[first] as JsonValue];
+  return withinLimits(setJsonAtPath(root, path, items));
+}
+
+export function copyJsonToPath(root: JsonValue, path: readonly PathSegmentV2[], value: JsonValue): JsonValue {
+  return withinLimits(setJsonAtPath(root, path, value));
+}
+
+/** An index as the browser reads it: text counts as the number it says, and nothing is rounded. */
+export function arrayPosition(value: unknown, maximum: number): number {
+  const position = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof position !== 'number' || !Number.isInteger(position) || position < 0 || position > maximum) {
+    runtimeError('INDEX_OUT_OF_RANGE', 'Array index is out of range.');
+  }
+  return position;
+}
+
+function arrayAtPath(root: JsonValue, path: readonly PathSegmentV2[]): JsonValue[] {
+  const value = getJsonAtPath(root, path);
+  if (!Array.isArray(value)) runtimeError('TYPE_MISMATCH', 'The edit requires an array.');
+  return value;
+}
+
+function withinLimits(root: JsonValue): JsonValue {
+  let nodes = 0;
+  const visit = (value: JsonValue, depth: number): void => {
+    nodes += 1;
+    if (depth > STRUCTURED_DECODE_LIMITS.maxDepth || nodes > STRUCTURED_DECODE_LIMITS.maxNodes) {
+      runtimeError('PARSE_LIMIT_EXCEEDED', 'The updated value exceeds the Structured Data limits.');
+    }
+    if (typeof value === 'object' && value !== null) for (const child of Object.values(value)) visit(child, depth + 1);
+  };
+  visit(root, 0);
+  return root;
+}
+
 export function structuredIterationEntries(
   root: JsonValue,
   path: readonly PathSegmentV2[],

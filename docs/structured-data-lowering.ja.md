@@ -1,12 +1,12 @@
 # Structured Data lowering
 
-Deploy IR v2 frontendは、lockされた`@kubohiroya/turbowarp-structured-data` 0.11.0-rc.1（manifest format 2）の名前付きの値を、リクエスト内のIR stateと既存のjson nodeへ変換します。ここでは[Structured Data named values（設計）](structured-data-named-values.ja.md)の段階1（JSON）として実装した規則を説明します。Cloudflare Workers、Firebase等のSDKはこの層から参照しません。
+Deploy IR v2 frontendは、lockされた`@kubohiroya/turbowarp-structured-data` 0.11.0-rc.1〜0.18.0（manifest format 2）の名前付きの値を、リクエスト内のIR stateと既存のjson nodeへ変換します。ここでは[Structured Data named values（設計）](structured-data-named-values.ja.md)の段階1（JSON）として実装した規則を説明します。Cloudflare Workers、Firebase等のSDKはこの層から参照しません。
 
 ## 対応する版
 
-loweringは`STRUCTURED_DATA_PACKAGE_VERSIONS`（`src/compiler/structured-data/lowering.ts`）に列挙した、検証済みの正確な版だけを受け付けます。現在は`0.11.0-rc.1`だけです。
+loweringは`STRUCTURED_DATA_PACKAGE_VERSIONS`（`src/compiler/structured-data/lowering.ts`）に列挙した、検証済みの正確な版だけを受け付けます。0.11.0-rc.1から0.18.0までの公開版のうち、0.11.0-rc.2〜rc.4と0.12.3を除く版です。
 
-- manifestのregistry登録では、28個のserver対応blockすべてのsignatureが`KNOWN_SERVER_OPERATIONS`と完全に一致する必要があります。段階2・3のblockもsignatureは登録するので、manifest全体を読めます。
+- manifestのregistry登録では、server対応blockすべて（0.13系までは28個、0.14.0以降は33個）のsignatureが`KNOWN_SERVER_OPERATIONS`と完全に一致する必要があります。段階2・3のblockもsignatureは登録するので、manifest全体を読めます。
 - 0.4.0のmanifest（JSON文字列を受け取り返すAPI）は同じoperation IDで引数が違うため、registryで`TW2_MANIFEST_OPERATION_MISMATCH`になります。0.4.0の意味論へのfallbackはしません。
 - signatureが一致しても、一覧にない版をlockしたprojectは、Structured Dataのblockごとに`TW2_UNSUPPORTED_OPERATION`で止まります。
 
@@ -22,6 +22,11 @@ loweringは`STRUCTURED_DATA_PACKAGE_VERSIONS`（`src/compiler/structured-data/lo
 | `structuredData.length` | `lengthAtPath` | `json-length(named-value, PATH)` |
 | `structuredData.set` | `setJsonAtPath` | `named-value-set(json-set(named-value, PATH, VALUE), schema: 'keep')` |
 | `structuredData.delete` | `deleteAtPath` | `named-value-set(json-delete(named-value, PATH), schema: 'keep')` |
+| `structuredData.typeAtPath` | `typeAtPath` | `json-type(named-value, PATH)` |
+| `structuredData.appendJson` | `appendJson` | `named-value-set(json-insert(VALUE, named-value, PATH), schema: 'keep')` |
+| `structuredData.insertJson` | `insertJson` | `named-value-set(json-insert(VALUE, named-value, PATH, INDEX), schema: 'keep')` |
+| `structuredData.swapItems` | `swapItems` | `named-value-set(json-swap(named-value, PATH, A, B), schema: 'keep')` |
+| `structuredData.copyAtPath` | `copyAtPath` | `named-value-set(json-copy(json-get(named-value FROM, SOURCE), named-value, PATH), schema: 'keep')` |
 | `structuredData.deleteData` | `deleteStructuredData` | `named-value-delete` |
 | `structuredData.hasData` | `hasStructuredData` | `named-value-exists` |
 | `structuredData.toJson` | `toJson` | `json-stringify(named-value)` |
@@ -43,7 +48,23 @@ manifestで`pure`とされるreporterも保管場所の現在の値を読みま�
 - 段階2（YAML）: `parseYaml`、`toYaml`
 - 段階3（schema）: `defineSchema`、`beginSchema`、`addSchemaProperty`、`commitSchema`、`deleteSchema`、`hasSchema`、`schemaOf`、`parseJsonWithSchema`、`parseYamlWithSchema`
 
-`copyDocumentTree`はmanifestで`server.supported: false`なので、subset validatorが`TW2_UNSUPPORTED_OPERATION`で拒否します。
+`copyDocumentTree`と`lastError`はmanifestで`server.supported: false`なので、subset validatorが`TW2_UNSUPPORTED_OPERATION`で拒否します。
+
+## 失敗したとき
+
+Structured Data 0.17.0から、失敗しうるblockには「失敗しても続行する」（既定）と「失敗したら止める」の設定があります。manifestには載らず、projectの`fields.ON_ERROR`に保存されます。frontendは0.17.0以降の版をlockしたときだけこれを読み、IRの`onFailure`へ移します。`stop`以外の値と、設定のないblockは、ブラウザと同じく`continue`です。
+
+| 設定 | サーバーの動作 |
+| --- | --- |
+| `continue` | 失敗したblockだけを飛ばします。値は変わりません。reporterは空文字、真偽blockは`false`を返し、`for each`は本体を実行せずに次へ進みます。 |
+| `stop` | HTTP status 422とerror codeを返して、handlerを終えます。 |
+
+- reporterは`structured-attempt`で包みます。`named-value-set`、`named-value-delete`、`json-for-each`は、statement自身が`onFailure`を持ちます。
+- `stop`のblockの失敗は、それを入力に使うblockが`continue`でも、handlerを終えます。Scratchは入力をすべて評価してからblockを実行するので、block自身が先に失敗したときも、まだ評価していない入力の`stop`を確かめます。
+- `continue`で飛ばすのは、Structured Dataのerror codeだけです。KVSやcapabilityのerrorは、これまでどおりhandlerを終えます。
+- literalから失敗すると分かるものは、設定にかかわらずcompile時に止めます。
+
+0.16.2までの版には設定がなく、失敗すれば必ずhandlerを終えます。**lockを0.17.0以降に上げると、422を返していた失敗が、既定では飛ばされるようになります。**422を返したいblockには「失敗したら止める」を選んでください。
 
 ## 値の寿命と範囲
 
@@ -66,6 +87,7 @@ NAMEには任意の式を使えます。coreはScratchの`Cast.toString`（`Stri
 coreは`named-value-set`で値を先に評価し、名前をその後に評価します。ブラウザの順序とは次のように対応します。
 
 - `parse JSON`はTEXTを解析してからNAMEを確かめます。そのため`INVALID_JSON`と`PARSE_LIMIT_EXCEEDED`が`INVALID_NAME`より先です。
+- `appendJson`と`insertJson`はVALUEの解析を、`copyAtPath`はコピー元の読み出しを、NAMEより先に行います。
 - `set`はNAME、値の有無、VALUEの解析、pathの更新の順です。`set`と`delete`の値は`named-value`を含むので、値を先に評価しても`INVALID_NAME`と`DATA_NOT_FOUND`が先に出ます。
 
 `set`と`delete`では、名前の式を`named-value`と`named-value-set`で2回評価します。IRの式は副作用を持たないので、どちらも同じ名前になります。例外はKVSの読み出しを名前に使い、2回の評価の間に別のリクエストがその値を書き換えた場合です。
@@ -81,6 +103,8 @@ coreは`named-value-set`で値を先に評価し、名前をその後に評価�
 codecはjsonc-parserで構文を確かめてから`JSON.parse`で値を作るので、受け付ける構文は`JSON.parse`と同じです。重複keyは最後の値になり、`"__proto__"`は普通のkeyとして残ります。
 
 literalのTEXTはcompile時に同じ規則で解析してtyped literalにします。不正または上限超過のliteralは`TW2_STRUCTURED_INVALID_LITERAL`で止まります。
+
+`appendJson`と`insertJson`のVALUEも、`parse JSON`のTEXTと同じ規則で解析します。この2つと`swapItems`、`copyAtPath`は、更新した値全体にも深さと値の数の上限を適用します。
 
 `set`のVALUEは、ブラウザが`JSON.parse`するだけなので上限を設けません。literalはcompile時に解析し、不正なら`TW2_STRUCTURED_INVALID_LITERAL`です。動的なVALUEは`json-text-coerce`と`json-parse`で解析します。動的なVALUEはstringまたは`json-text`の式に限り、それ以外は`TW2_STRUCTURED_TYPE_MISMATCH`です。
 
@@ -103,7 +127,7 @@ grammar IDは`tw-structured-path@1`です。compiler自身が次のliteral gramm
 
 `["0"]`はkey、`[0]`はindexとして異なるtyped segmentになります。dynamic pathは`TW2_STRUCTURED_DYNAMIC_PATH`、不正literalは`TW2_STRUCTURED_INVALID_PATH`です。diagnosticの`sourceRef.input`には`PATH`等の入力名を保持します。
 
-`has`がfalseを返すのは`PATH_NOT_FOUND`と`INDEX_OUT_OF_RANGE`のときだけです。`keys`はobjectだけ、`length`はarrayだけを受け付けます。`set`はroot置換、既存objectへのkey追加、既存array indexの置換だけを行い、中間containerの生成とappendはしません。`delete`はarray要素を左へ詰め、rootの削除はcompile時に`TW2_STRUCTURED_INVALID_PATH`で拒否します。すべての更新は新しい値を作り、それを名前に結び付け直します。
+`has`がfalseを返すのは`PATH_NOT_FOUND`と`INDEX_OUT_OF_RANGE`のときだけです。`keys`はobjectだけ、`length`はarrayだけを受け付けます。`set`はroot置換、既存objectへのkey追加、既存array indexの置換だけを行い、中間containerの生成とappendはしません。`delete`はarray要素を左へ詰め、rootの削除はcompile時に`TW2_STRUCTURED_INVALID_PATH`で拒否します。`insertJson`のINDEXと`swapItems`のA・Bは0から数える整数で、数を表す文字も受け付けます。負の数、小数、空欄、範囲外は`INDEX_OUT_OF_RANGE`です。同じ番号同士の`swapItems`は何も変えません。すべての更新は新しい値を作り、それを名前に結び付け直します。
 
 ## Iteration
 
@@ -140,20 +164,25 @@ runtime helperとgenerated coreは、次のcodeをHTTP status 422の`IrRuntimeEr
 | literalのNAMEによる`INVALID_NAME` | `TW2_STRUCTURED_INVALID_NAME` | 空のliteralは分かる |
 | literalのTEXTによる`INVALID_JSON`、`PARSE_LIMIT_EXCEEDED` | `TW2_STRUCTURED_INVALID_LITERAL` | literalのTEXTはcompile時に解析する |
 | literalのVALUEによる`INVALID_JSON` | `TW2_STRUCTURED_INVALID_LITERAL` | literalのVALUEはcompile時に解析する |
+| literalのINDEX、A、Bが0以上の整数でないことによる`INDEX_OUT_OF_RANGE` | `TW2_STRUCTURED_INVALID_INDEX` | どの配列にもない番号だと分かる |
 | 段階2・3のoperation | `TW2_UNSUPPORTED_OPERATION` | 段階1ではloweringしない |
 
-動的なNAMEとTEXTは、ブラウザと同じruntime codeを返します。
+動的なNAME、TEXT、VALUE、番号は、ブラウザと同じruntime codeを返します。
 
 ## ブラウザとの既知の差
 
 - 数千段の入れ子（Node 24の既定のstackでは8,000段）では、ブラウザのjsonc-parserが再帰の深さで`RangeError`を投げ、Structured Dataのerrorになりません。サーバーは上限どおり`PARSE_LIMIT_EXCEEDED`を返します。
 - request bodyの先頭のBOMは、bodyをtextにする時点で取り除かれます。これは`current request body`の性質で、Structured Dataの解析自体はBOMを`INVALID_JSON`にします。
+- 0.16.2までの版で、1つのblockの入力とblock自身の両方が失敗するとき、返すerror codeがブラウザの最初のerrorと違うことがあります。どちらもstatusは422です。
+- `length`が失敗して返す空文字を`respond with JSON`へ直接渡すと、ブラウザは空のbodyを、サーバーは`""`を返します。
 
 ## 検証
 
 - `tests/fixtures/structured-data/semantic-parity.json`は、turbowarp-structured-dataのcommit `6bbb908`（manifestFormatVersion 2）からbyte単位で取り込んだfixtureです。取り込み元とSHA-256は`semantic-parity.source.json`に記録しています。`tests/structured-data-parity.test.ts`は、`cases`と`readCases`をそれぞれ最小のTurboWarp projectにし、frontend、IR validator、generated coreを通して実行します。literalの入力と、request由来の入力の両方で実行します。
 - `tests/structured-data-differential.test.ts`は、公開されたブラウザ版（devDependencyの`@kubohiroya/turbowarp-structured-data/bundle-module`）とサーバーに同じblock列を実行させ、結果または最初のerror codeが一致することを確かめます。error順、上限の境界、JSON構文の端、反復時の写し取りを含みます。
-- `tests/compiler-manifest-artifacts.test.ts`は、installしたpackageのmanifestをregistryへ登録し、28個のserver operationがallowlistと一致することを確かめます。
+- `tests/structured-data-failure-mode.test.ts`は、0.18.0のblock列を、公開版のblockが呼ぶ入口とサーバーの両方で実行し、結果が一致することを確かめます。配列を編集するblock、`continue`と`stop`、入れ子の入力、loopを含みます。取り込んだ`collection-parity.json`も実行します。
+- 0.13.1〜0.17.1は、同じtestを各版の公開packageに差し替えて実行し、上の既知の差を除いて一致することを確かめました（0.18.0対応時に1回。CIでは実行しません）。
+- `tests/compiler-manifest-artifacts.test.ts`は、installしたpackageのmanifestをregistryへ登録し、33個のserver operationがallowlistと一致することを確かめます。
 
 ## ロールバック
 

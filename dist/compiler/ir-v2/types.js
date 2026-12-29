@@ -21,13 +21,18 @@ export const IR_V2_EXPRESSION_KINDS = [
     'json-delete',
     'json-keys',
     'json-length',
+    'json-type',
+    'json-insert',
+    'json-swap',
+    'json-copy',
     'iteration-key',
     'iteration-index',
     'iteration-value',
     'named-value',
     'named-value-exists',
     'structured-decode',
-    'json-scalar-text'
+    'json-scalar-text',
+    'structured-attempt'
 ];
 export const IR_V2_STATEMENT_KINDS = [
     'set-status',
@@ -90,4 +95,5 @@ export const JSON_VALUE_TYPE_V2 = {
     kind: 'union',
     members: ['null', 'boolean', 'number', 'string', 'json-array', 'json-object']
 };
+export const STRUCTURED_ATTEMPT_NUMBER_V2 = { kind: 'union', members: ['number', 'string'] };
 //# sourceMappingURL=types.js.map
