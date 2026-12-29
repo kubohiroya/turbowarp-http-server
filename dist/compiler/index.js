@@ -34,7 +34,7 @@ export async function compileToDirectory(options) {
     const frontendErrors = frontend.diagnostics.filter(({ severity }) => severity === 'error');
     if (frontendErrors.length > 0)
         throw new CompilerDiagnosticsError(frontendErrors);
-    const ir = frontend.ir;
+    const ir = options.name === undefined ? frontend.ir : { ...frontend.ir, name: options.name };
     const targetConfig = options.targetConfig === undefined
         ? undefined
         : JSON.parse(await readFile(resolve(options.targetConfig), 'utf8'));

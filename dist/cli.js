@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { HtdigestFile } from './auth/digest-file.js';
 import { startServer } from './server.js';
-import { compileToDirectory } from './compiler/index.js';
+import { compileToDirectory, DEFAULT_APPLICATION_NAME } from './compiler/index.js';
 void main(process.argv.slice(2)).catch((error) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
@@ -10,6 +10,10 @@ async function main(args) {
     if (args[0] === 'compile') {
         const options = parseCompileArgs(args.slice(1));
         const result = await compileToDirectory(options);
+        if (options.format === 'turbowarp-json' && options.name === undefined) {
+            console.warn(`The application is named ${DEFAULT_APPLICATION_NAME}. ` +
+                'Deploying another project under the same name replaces it; pass --name to tell them apart.');
+        }
         for (const diagnostic of result.diagnostics) {
             console.warn(`[${diagnostic.code}] ${diagnostic.message}`);
         }
@@ -108,6 +112,7 @@ function parseCompileArgs(args) {
     let output = '';
     let format = 'turbowarp-json';
     let force = false;
+    let name;
     let target;
     let targetConfig;
     let manifestLock;
@@ -131,6 +136,10 @@ function parseCompileArgs(args) {
         }
         else if (arg === '--force') {
             force = true;
+        }
+        else if (arg === '--name') {
+            name = requireValue(args, index, '--name');
+            index += 1;
         }
         else if (arg === '--target') {
             target = requireValue(args, index, '--target');
@@ -171,6 +180,7 @@ function parseCompileArgs(args) {
         force,
         target,
         namedResponseBody,
+        ...(name === undefined ? {} : { name }),
         ...(targetConfig === undefined ? {} : { targetConfig }),
         ...(manifestLock === undefined ? {} : { manifestLock })
     };
@@ -259,6 +269,8 @@ Options:
   --input <file>       TurboWarp project.json or deploy IR JSON.
   --output <directory> Generated project directory.
   --format <format>    turbowarp-json (default) or ir.
+  --name <name>        Application name, used for the Worker and its D1/R2 resources.
+                       Give each project its own; the same name updates the same Worker.
   --target <id>        Required deployment target; for example cloudflare-workers.
   --target-config <file> Adapter config containing binding names, never secrets.
   --manifest-lock <file> Locked extension manifests for TurboWarp project input.

@@ -1,5 +1,7 @@
 import { type CompilerDiagnosticV2, type DeployIrV2 } from './ir-v2/types.js';
 import type { CompilerOpcodeRegistry } from './manifest/types.js';
+/** A project.json has no title, so every project gets this name unless the caller gives one. */
+export declare const DEFAULT_APPLICATION_NAME = "turbowarp-worker";
 export interface CompileTurboWarpProjectV2Result {
     ir: DeployIrV2;
     diagnostics: CompilerDiagnosticV2[];

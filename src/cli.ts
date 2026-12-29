@@ -3,7 +3,7 @@ import {HtdigestFile} from './auth/digest-file.js';
 import type {DigestAuthOptions} from './auth/digest.js';
 import {startServer} from './server.js';
 import type {CommunityServerOptions} from './community.js';
-import {compileToDirectory, type CompilerInputFormat} from './compiler/index.js';
+import {compileToDirectory, DEFAULT_APPLICATION_NAME, type CompilerInputFormat} from './compiler/index.js';
 
 interface CliOptions {
   hostname: string;
@@ -25,6 +25,12 @@ async function main(args: readonly string[]): Promise<void> {
   if (args[0] === 'compile') {
     const options = parseCompileArgs(args.slice(1));
     const result = await compileToDirectory(options);
+    if (options.format === 'turbowarp-json' && options.name === undefined) {
+      console.warn(
+        `The application is named ${DEFAULT_APPLICATION_NAME}. ` +
+        'Deploying another project under the same name replaces it; pass --name to tell them apart.'
+      );
+    }
     for (const diagnostic of result.diagnostics) {
       console.warn(`[${diagnostic.code}] ${diagnostic.message}`);
     }
@@ -124,6 +130,7 @@ function parseCompileArgs(args: readonly string[]): {
   output: string;
   format: CompilerInputFormat;
   force: boolean;
+  name?: string;
   target: string;
   targetConfig?: string;
   manifestLock?: string;
@@ -133,6 +140,7 @@ function parseCompileArgs(args: readonly string[]): {
   let output = '';
   let format: CompilerInputFormat = 'turbowarp-json';
   let force = false;
+  let name: string | undefined;
   let target: string | undefined;
   let targetConfig: string | undefined;
   let manifestLock: string | undefined;
@@ -152,6 +160,9 @@ function parseCompileArgs(args: readonly string[]): {
       index += 1;
     } else if (arg === '--force') {
       force = true;
+    } else if (arg === '--name') {
+      name = requireValue(args, index, '--name');
+      index += 1;
     } else if (arg === '--target') {
       target = requireValue(args, index, '--target');
       index += 1;
@@ -183,6 +194,7 @@ function parseCompileArgs(args: readonly string[]): {
     force,
     target,
     namedResponseBody,
+    ...(name === undefined ? {} : {name}),
     ...(targetConfig === undefined ? {} : {targetConfig}),
     ...(manifestLock === undefined ? {} : {manifestLock})
   };
@@ -275,6 +287,8 @@ Options:
   --input <file>       TurboWarp project.json or deploy IR JSON.
   --output <directory> Generated project directory.
   --format <format>    turbowarp-json (default) or ir.
+  --name <name>        Application name, used for the Worker and its D1/R2 resources.
+                       Give each project its own; the same name updates the same Worker.
   --target <id>        Required deployment target; for example cloudflare-workers.
   --target-config <file> Adapter config containing binding names, never secrets.
   --manifest-lock <file> Locked extension manifests for TurboWarp project input.

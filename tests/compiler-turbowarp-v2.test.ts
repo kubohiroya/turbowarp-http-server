@@ -153,6 +153,31 @@ describe('TurboWarp IR v2 frontend', () => {
     ).rejects.toThrow(/TW2_TARGET_CAPABILITY_UNSUPPORTED/u);
   });
 
+  it.each(['turbowarp-json', 'ir'] as const)('names every deployed resource after the given name (%s)', async (format) => {
+    const directory = await mkdtemp(join(tmpdir(), 'tw-v2-name-'));
+    temporaryDirectories.push(directory);
+    let input = 'examples/compiler/message-app.v2.ir.json';
+    if (format === 'turbowarp-json') {
+      input = join(directory, 'project.json');
+      const project = namedProject();
+      targetBlocks(project).named = {
+        opcode: `${prefix}respondWithText`,
+        next: null,
+        parent: 'hat',
+        inputs: {BODY: [1, [10, 'Hello']]}
+      };
+      await writeFile(input, JSON.stringify(project));
+    }
+    const output = join(directory, 'worker');
+    const compiled = await compileToDirectory({input, output, format, name: 'my-board', target: 'cloudflare-workers'});
+    const config = await readFile(join(output, 'wrangler.jsonc'), 'utf8');
+
+    expect(compiled.ir.name).toBe('my-board');
+    expect(config).toContain('"name": "my-board"');
+    expect(JSON.parse(await readFile(join(output, 'package.json'), 'utf8'))).toMatchObject({name: 'my-board'});
+    if (format === 'ir') expect(config).toContain('"database_name": "my-board-db"');
+  });
+
   it('lowers literal bounded repeats instead of accepting blocks that the frontend cannot compile', () => {
     const project = namedProject();
     const blocks = targetBlocks(project);

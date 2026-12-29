@@ -17,6 +17,8 @@ export interface CompileOptions {
     output: string;
     format: CompilerInputFormat;
     force?: boolean;
+    /** Name of the generated application. It replaces the name in the IR. */
+    name?: string;
     target: string;
     targetConfig?: string;
     manifestLock?: string;

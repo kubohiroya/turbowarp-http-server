@@ -24,6 +24,8 @@ export interface CompileOptions {
   output: string;
   format: CompilerInputFormat;
   force?: boolean;
+  /** Name of the generated application. It replaces the name in the IR. */
+  name?: string;
   target: string;
   targetConfig?: string;
   manifestLock?: string;
@@ -56,7 +58,7 @@ export async function compileToDirectory(options: CompileOptions): Promise<Compi
       : compileTurboWarpProjectV2(JSON.parse(source) as unknown, registry);
   const frontendErrors = frontend.diagnostics.filter(({severity}) => severity === 'error');
   if (frontendErrors.length > 0) throw new CompilerDiagnosticsError(frontendErrors);
-  const ir = frontend.ir;
+  const ir = options.name === undefined ? frontend.ir : {...frontend.ir, name: options.name};
   const targetConfig =
     options.targetConfig === undefined
       ? undefined

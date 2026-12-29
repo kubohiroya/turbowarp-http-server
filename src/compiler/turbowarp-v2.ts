@@ -16,6 +16,9 @@ import {lowerNamedBodyResponse, type NamedBodyArguments} from './named-body/lowe
 import {isStructuredDataEntry, STRUCTURED_DATA_FAILURE_FIELD, StructuredDataLoweringContext} from './structured-data/lowering.js';
 import {validateTurboWarpServerSubset} from './validator/turbowarp-subset.js';
 
+/** A project.json has no title, so every project gets this name unless the caller gives one. */
+export const DEFAULT_APPLICATION_NAME = 'turbowarp-worker';
+
 const PREFIX = `${extensionConfig.id}_`;
 const HAT_OPCODE = `${PREFIX}whenHttpRequestReceived`;
 const NAMED_RESPONSE_OPCODE = `${PREFIX}respondWithNamedBody`;
@@ -115,7 +118,7 @@ export function compileTurboWarpProjectV2(
   return {
     ir: {
       version: DEPLOY_IR_V2_VERSION,
-      name: 'turbowarp-worker',
+      name: DEFAULT_APPLICATION_NAME,
       auth: {kind: 'none'},
       capabilities: deduplicateCapabilities(capabilities),
       routes
@@ -554,7 +557,7 @@ function blockSource(context: FrontendContext, id: string): SourceRefV2 {
 }
 
 function emptyIr(): DeployIrV2 {
-  return {version: DEPLOY_IR_V2_VERSION, name: 'turbowarp-worker', auth: {kind: 'none'}, capabilities: [], routes: []};
+  return {version: DEPLOY_IR_V2_VERSION, name: DEFAULT_APPLICATION_NAME, auth: {kind: 'none'}, capabilities: [], routes: []};
 }
 
 function capabilityKey(value: unknown): string {
