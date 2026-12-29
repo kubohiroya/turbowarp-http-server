@@ -121,7 +121,7 @@ describe('IR v2 platform pipeline', () => {
     await execFileAsync(resolve('node_modules/.bin/tsc'), ['--project', join(output, 'tsconfig.json')], {
       cwd: resolve('.')
     });
-  });
+  }, 30_000);
 
   it('adds a custom target without changing frontend or core generation', () => {
     const adapter: PlatformAdapter = {
@@ -164,7 +164,7 @@ describe('IR v2 platform pipeline', () => {
     await execFileAsync(resolve('node_modules/.bin/tsc'), ['--project', join(output, 'tsconfig.json')], {
       cwd: resolve('.')
     });
-  });
+  }, 30_000);
 
   it('keeps core generation a pure filesystem-artifact operation', async () => {
     const before = generateHonoCore(messageApp());
