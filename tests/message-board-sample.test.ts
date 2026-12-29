@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import VirtualMachine from '@scratch/scratch-vm';
 import {IDBFactory, IDBKeyRange} from 'fake-indexeddb';
 import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
-import {compileTurboWarpProjectV2, resolveCompilerManifestLock, validateDeployIrV2Subset} from '../src/compiler/index.js';
+import {compileTurboWarpProjectV2, detectProjectExtensions, readSb3Project, validateDeployIrV2Subset} from '../src/compiler/index.js';
 import {TurboWarpHttpServerExtension} from '../src/extension.js';
 import type {BridgeRequestMessage, BridgeResponseMessage} from '../src/protocol.js';
 import {loadGeneratedCore} from './conformance/harness.js';
@@ -114,8 +114,8 @@ async function startInVm(): Promise<Send> {
 }
 
 async function startConverted(): Promise<Send> {
-  const {registry} = await resolveCompilerManifestLock(`${SAMPLE}/compiler/manifest-lock.json`);
-  const compiled = compileTurboWarpProjectV2(await readProject(), registry);
+  const project = JSON.parse(readSb3Project(await readFile(`${SAMPLE}.sb3`))) as unknown;
+  const compiled = compileTurboWarpProjectV2(project, detectProjectExtensions(project).registry);
   expect(compiled.diagnostics).toEqual([]);
   expect(compiled.warnings).toEqual([]);
   expect(validateDeployIrV2Subset(compiled.ir)).toEqual([]);

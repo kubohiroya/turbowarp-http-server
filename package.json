@@ -60,6 +60,7 @@
     "test:conformance:target-runtime": "tsx scripts/check-target-runtimes.mts",
     "examples:check": "node scripts/check-examples.ts",
     "runtime-sources": "node scripts/generate-runtime-sources.ts",
+    "published-extensions": "tsx scripts/update-published-extensions.mts",
     "docs": "node scripts/generate-readme.ts",
     "docs:check": "node scripts/generate-readme.ts --check",
     "pack:check": "npm pack --dry-run --ignore-scripts",

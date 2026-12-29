@@ -93,15 +93,17 @@ Every server option can also come from an environment variable; command-line opt
 | `TURBOWARP_HTTP_DIGEST_FILE` / `TURBOWARP_HTTP_DIGEST_REALM` | `--auth-digest` / `--auth-realm` |
 | `TURBOWARP_HTTP_TLS_CERT` / `TURBOWARP_HTTP_TLS_KEY` | `--tls-cert` / `--tls-key` |
 
-The same CLI can also compile a project into deployment artifacts. `--target` is required; `--format` is `turbowarp-json` (default) or `ir`; `--target-config` and `--manifest-lock` are optional; a non-empty output directory is replaced only with `--force`.
+The same CLI can also compile an `.sb3` file saved by TurboWarp into deployment artifacts. `--input` also takes a `project.json`. `--target` is required; `--format` is `turbowarp-json` (default) or `ir`; `--target-config` and `--manifest-lock` are optional; a non-empty output directory is replaced only with `--force`.
 
 ```bash
 turbowarp-http-server compile \
-  --input ./project.json \
+  --input ./my-app.sb3 \
   --output ./generated-worker \
   --name my-app \
   --target cloudflare-workers
 ```
+
+The versions of KVS and Structured Data are recognized from the extensions saved in the project, and printed. An unknown version is never guessed: the command stops with `TW2_EXTENSION_VERSION_UNKNOWN`. Add the extension again from the TurboWarp Plus catalog, update this package, or pass a [lock file](docs/compiler-manifest-registry.ja.md) (in Japanese) with `--manifest-lock`.
 
 `--name` names the Worker and its D1/R2 resources. Give each project its own name: without it every project is called `turbowarp-worker`, and deploying a second one replaces the first.
 

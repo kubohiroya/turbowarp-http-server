@@ -33,6 +33,10 @@ async function main(args: readonly string[]): Promise<void> {
         'Deploying another project under the same name replaces it; pass --name to tell them apart.'
       );
     }
+    if (result.lock !== undefined && result.lock.extensions.length > 0) {
+      const versions = result.lock.extensions.map(({packageName, packageVersion}) => `${packageName}@${packageVersion}`);
+      console.log(`Extensions: ${versions.join(', ')}`);
+    }
     for (const diagnostic of result.diagnostics) {
       console.warn(formatDiagnostic(diagnostic));
     }
@@ -330,17 +334,18 @@ Environment:
 function printCompileHelp(): void {
   console.log(`Usage: turbowarp-http-server compile --input <file> --output <directory> [options]
 
-Compiles an accepted TurboWarp project.json subset or deploy IR to Hono deployment artifacts.
+Compiles an accepted subset of a TurboWarp project or deploy IR to Hono deployment artifacts.
 
 Options:
-  --input <file>       TurboWarp project.json or deploy IR JSON.
+  --input <file>       TurboWarp project (.sb3 or project.json) or deploy IR JSON.
   --output <directory> Generated project directory.
   --format <format>    turbowarp-json (default) or ir.
   --name <name>        Application name, used for the Worker and its D1/R2 resources.
                        Give each project its own; the same name updates the same Worker.
   --target <id>        Required deployment target; for example cloudflare-workers.
   --target-config <file> Adapter config containing binding names, never secrets.
-  --manifest-lock <file> Locked extension manifests for TurboWarp project input.
+  --manifest-lock <file> Locked extension manifests, for an extension version that the compiler
+                       does not recognize in the project by itself.
   --enable-named-response-body Enable the experimental named body IR operation (default OFF).
   --force              Replace generated files in a non-empty output directory.
   -h, --help           Show this help.

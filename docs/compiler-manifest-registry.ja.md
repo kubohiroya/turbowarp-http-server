@@ -1,6 +1,6 @@
 # Compiler extension manifest registry
 
-Deploy IR v2 frontendは、外部TurboWarp extensionのopcodeをcompiler内の手書き定義だけから推測しません。明示された`turboWarp-server.lock.json`、lockが指すmanifestのexact bytes、compiler側allowlistの3つが一致した場合だけopcode registryへ登録します。
+Deploy IR v2 frontendは、外部TurboWarp extensionのopcodeをcompiler内の手書き定義だけから推測しません。lock（projectから自動で作るか、`--manifest-lock`で渡す）、lockが指すmanifestのexact bytes、compiler側allowlistの3つが一致した場合だけopcode registryへ登録します。
 
 manifest registryはTurboWarp projectをIR v2へ変換する唯一の外部extension解決経路です。
 
@@ -47,6 +47,20 @@ URL、npm registry、cwd探索、暗黙downloadはありません。resolver順�
 CLIではTurboWarp project入力に限り`--manifest-lock <file>`でlockを指定します。このoptionは`--format turbowarp-json`と組み合わせ、direct IR入力では受理しません。
 
 local sourceはabsolute path、lock directory外への`..`、symlink componentを拒否します。realpath後にもlock directory内であることを再確認します。
+
+## Lockの自動作成
+
+`--manifest-lock`がなければ、`detectProjectExtensions`がprojectの`extensionURLs`からlockを作ります。対象は、loweringを確認済みのKVSとStructured Dataの公開版（`src/compiler/manifest/published-extensions.ts`）です。
+
+| 保存された形 | 版の決め方 |
+| --- | --- |
+| `data:` URL | scriptのSHA-256が公開版と一致する。同じbytesの版が複数あれば、新しい方の番号を使う |
+| jsDelivr、unpkgのURL | URLに書かれたexact version |
+| その他 | 決めない |
+
+- 決められない版は、似た版で代用しません。そのextensionのblockがserverで必要なら`TW2_EXTENSION_VERSION_UNKNOWN`で止めます。browserだけで動くscriptで使っている場合は止めません。
+- 変換時にnetworkへは接続しません。
+- loweringに版を追加したら、`pnpm run published-extensions`で一覧を更新します。このscriptだけがnpm registryからpackageを読みます。
 
 ## Registryとoperation hint
 

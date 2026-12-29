@@ -103,15 +103,17 @@ turbowarp-http-server \
 
 `--auth-digest` と `--auth-realm`、`--tls-cert` と `--tls-key` は、それぞれ必ず組で指定します。`turbowarp-http-digest` には `init`・`add` のほかに、パスワードを更新する `passwd <file> <username>` と、利用者を削除する `delete <file> <username>` があります。パスワードは `--password`、環境変数 `TURBOWARP_HTTP_DIGEST_PASSWORD`、対話入力のいずれかで渡し、`--realm` は `TURBOWARP_HTTP_DIGEST_REALM` でも渡せます。
 
-同じ CLI で、project を配備用の成果物へ compile することもできます。`--target` は必須、`--format` は `turbowarp-json`（既定）または `ir`、`--target-config` と `--manifest-lock` は任意です。出力先が空でない場合は `--force` を付けたときだけ置き換えます。
+同じ CLI で、TurboWarp で保存した `.sb3` を配備用の成果物へ compile することもできます。`--input` には `project.json` も渡せます。`--target` は必須、`--format` は `turbowarp-json`（既定）または `ir`、`--target-config` と `--manifest-lock` は任意です。出力先が空でない場合は `--force` を付けたときだけ置き換えます。
 
 ```bash
 turbowarp-http-server compile \
-  --input ./project.json \
+  --input ./my-app.sb3 \
   --output ./generated-worker \
   --name my-app \
   --target cloudflare-workers
 ```
+
+KVS と Structured Data の版は、作品に保存された拡張から見分けて表示します。見分けられない版は推測せず、`TW2_EXTENSION_VERSION_UNKNOWN` で止まります。そのときは、TurboWarp Plus のカタログから拡張を入れ直すか、この package を更新するか、`--manifest-lock` で[ロックファイル](docs/compiler-manifest-registry.ja.md)を渡します。
 
 `--name` は、Worker と D1／R2 の名前になります。作品ごとに別の名前を付けてください。省略するとどの作品も `turbowarp-worker` になり、2つ目を公開すると1つ目が置き換わります。
 
