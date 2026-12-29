@@ -11,7 +11,7 @@ export interface DetectedExtensions {
 }
 /**
  * Makes the manifest lock of a project from the extensions saved in it. A release counts only when
- * the embedded script has the same bytes, or the address names the exact version. Nothing is
+ * the script has the same bytes, or the address names the exact version. Nothing is
  * downloaded, and an unknown version is never taken for a similar one.
  */
 export declare function detectProjectExtensions(project: unknown): Promise<DetectedExtensions>;
