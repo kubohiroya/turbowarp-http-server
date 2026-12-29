@@ -321,6 +321,46 @@ describe('TurboWarp IR v2 frontend', () => {
     );
   });
 
+  it.each([
+    ['0.7.3', true],
+    ['0.8.0', false]
+  ])('decides KVS %s by the versions the lowering was checked against', async (packageVersion, supported) => {
+    // The published 0.7.3 manifest has the same bytes as the 0.1.0 fixture; only the lock differs.
+    const directory = await mkdtemp(join(tmpdir(), 'tw-v2-kvs-version-'));
+    temporaryDirectories.push(directory);
+    const lock = JSON.parse(
+      await readFile('tests/fixtures/compiler-manifests/turbowarp-server.lock.json', 'utf8')
+    ) as {extensions: Array<{extensionId: string; packageVersion: string}>};
+    lock.extensions = lock.extensions.filter(({extensionId}) => extensionId === 'kubohiroyakvs');
+    lock.extensions[0]!.packageVersion = packageVersion;
+    await writeFile(join(directory, 'lock.json'), JSON.stringify(lock));
+    await writeFile(
+      join(directory, 'kvs.json'),
+      await readFile('tests/fixtures/compiler-manifests/kvs.json')
+    );
+    const {registry} = await resolveCompilerManifestLock(join(directory, 'lock.json'));
+    const project = namedProject();
+    const blocks = targetBlocks(project);
+    blocks.hat!.next = 'response';
+    blocks.response = {
+      opcode: `${prefix}respondWithText`,
+      next: null,
+      parent: 'hat',
+      inputs: {BODY: [3, 'get']}
+    };
+    blocks.get = {
+      opcode: 'kubohiroyakvs_getValue',
+      next: null,
+      parent: 'response',
+      inputs: {NAMESPACE: [1, [10, 'sessions']], KEY: [1, [10, 'greeting']]}
+    };
+    delete blocks.named;
+
+    expect(compileTurboWarpProjectV2(project, registry).diagnostics.map(({code}) => code)).toEqual(
+      supported ? [] : ['TW2_UNSUPPORTED_OPERATION']
+    );
+  });
+
   it('keeps source locations unambiguous when targets have the same display name', () => {
     const project = namedProject();
     const duplicate = structuredClone((project.targets as unknown[])[0]) as {
