@@ -109,6 +109,32 @@ turbowarp-http-server compile \
 
 `--name` は、Worker と D1／R2 の名前になります。作品ごとに別の名前を付けてください。省略するとどの作品も `turbowarp-worker` になり、2つ目を公開すると1つ目が置き換わります。
 
+### Cloudflare に公開する
+
+`deploy` は、`--target cloudflare-workers` で変換した作品を、自分の Cloudflare アカウントに公開します。D1 の作成、表の準備、Worker の公開、応答の確認を順に行います。
+
+```bash
+cd ./generated-worker
+npm install
+npx wrangler login
+cd ..
+turbowarp-http-server deploy --directory ./generated-worker --dry-run
+turbowarp-http-server deploy --directory ./generated-worker
+```
+
+| option | 意味 |
+|---|---|
+| `--dry-run` | 作るものと置き換えるものを表示して終わる |
+| `--update` | 同じ名前の Worker を置き換える。2回目からの公開に必要 |
+| `--yes` | 確認を省く。`--update` は含まない |
+| `--account <id>` | アカウントが複数あるときに選ぶ。環境変数 `CLOUDFLARE_ACCOUNT_ID` でもよい |
+| `--secrets-file <file>` | 秘密情報を書いた `.env` か JSON。Wrangler にそのまま渡し、内容は表示しない |
+
+- 公開した Worker は、address を知っている人なら誰でも使えます。料金は Cloudflare の契約によります。R2 を使うには、先に dashboard で有効にします。
+- 途中で失敗しても、作ったものは消しません。同じ command をもう一度実行すると、続きから進みます。
+- 認証情報は Wrangler が扱い、`deploy` は受け取りも保存もしません。CI では `CLOUDFLARE_API_TOKEN` を使えます。
+- 公開をやめるときは、生成先で `npx wrangler delete` を実行します。D1 と R2 の data は残ります。不要なら、必要な data を書き出してから `npx wrangler d1 delete <name>-db` と `npx wrangler r2 bucket delete <name>-objects` で消します。消した data は戻せません。
+
 詳しくは [TurboWarp → Cloudflare Workers/Hono コンパイラ設計](docs/cloudflare-worker-compiler.ja.md) を参照してください。
 
 サーバは次の経路を提供します。

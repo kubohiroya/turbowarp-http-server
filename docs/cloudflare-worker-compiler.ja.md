@@ -88,6 +88,22 @@ IR v2の認証はplatform-neutralなJWT capabilityとして表現する。Cloudf
 
 secretはWrangler secretまたはCloudflare dashboardから設定する。compilerとadapterはnetwork deploy、credential操作、cloud resource作成を行わない。
 
+## 公開
+
+公開は`compile`とは別の`deploy` commandが行う。生成先に入れたWranglerを呼び出し、次の順に進める。
+
+1. 生成物とlogin状態を確かめ、同じ名前のWorkerとD1があるかを調べる。
+2. accountと、作成・置換の内容を表示し、確認を取る。`--dry-run`はここで終わる。
+3. D1がなければ作り、migrationを適用する。Workerより先に行い、表のない状態で公開される時間を作らない。
+4. `wrangler deploy`を実行する。R2 bucketがなければWranglerが作る。
+5. 作品が受け持たないpathへrequestを送り、生成したapplicationの404が返ることを確かめる。
+
+- `wrangler.jsonc`にはresourceの名前だけを書き、IDは書かない。Wranglerが名前から見つける。
+- 同じ名前のWorkerがあれば、`--update`がない限り止める。同じ作品かどうかは確実には判定できないためである。
+- 調べる段階のcommandが失敗したときは、「存在しない」とみなさずに止める。
+- 各手順は再実行できる。失敗しても、作ったものを自動では消さない。
+- credentialはWranglerだけが扱う。`--secrets-file`はpathを渡すだけで、中身を読まない。
+
 ## ロールバック
 
 問題時は生成物のdeployを停止し、既存のWebSocket bridgeを使用する。既存cloud resourceは自動削除しない。必要なD1/R2 dataをexportし、依存deploymentとbindingを確認した後、generated READMEに従って利用者が明示的にcleanupする。

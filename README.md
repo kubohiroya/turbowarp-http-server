@@ -99,6 +99,32 @@ turbowarp-http-server compile \
 
 `--name` names the Worker and its D1/R2 resources. Give each project its own name: without it every project is called `turbowarp-worker`, and deploying a second one replaces the first.
 
+### Deploying to Cloudflare
+
+`deploy` publishes a project compiled with `--target cloudflare-workers` to your own Cloudflare account. It creates the D1 database, prepares its tables, deploys the Worker, and checks that it answers.
+
+```bash
+cd ./generated-worker
+npm install
+npx wrangler login
+cd ..
+turbowarp-http-server deploy --directory ./generated-worker --dry-run
+turbowarp-http-server deploy --directory ./generated-worker
+```
+
+| Option | Meaning |
+|---|---|
+| `--dry-run` | Show what would be created or replaced, and stop |
+| `--update` | Replace the Worker with the same name; needed from the second deployment on |
+| `--yes` | Do not ask for confirmation; does not include `--update` |
+| `--account <id>` | Choose one of several accounts; `CLOUDFLARE_ACCOUNT_ID` works too |
+| `--secrets-file <file>` | A `.env` or JSON file with secrets, passed on to Wrangler and never shown |
+
+- Anyone who knows the address can use the Worker. Cloudflare may charge for it, depending on your plan. Enable R2 in the dashboard before using it.
+- Nothing is undone when a step fails. Run the same command again to continue.
+- Wrangler handles the credentials; `deploy` neither receives nor stores them. In CI, set `CLOUDFLARE_API_TOKEN`.
+- To take a project down, run `npx wrangler delete` in the generated directory. The data in D1 and R2 stays. If you no longer need it, export what you want to keep, and then run `npx wrangler d1 delete <name>-db` and `npx wrangler r2 bucket delete <name>-objects`. Deleted data cannot be restored.
+
 See the [compiler design](docs/cloudflare-worker-compiler.ja.md) for the details.
 
 The server exposes:
