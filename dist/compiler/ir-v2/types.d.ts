@@ -1,5 +1,7 @@
+import type { HtmlOperation } from '../../html-builder.js';
+import type { ScratchOperatorV2 } from './operators.js';
 export declare const DEPLOY_IR_V2_VERSION: 2;
-export declare const IR_V2_EXPRESSION_KINDS: readonly ["literal", "request", "request-value", "concat", "handler-variable", "handler-variable-exists", "handler-variable-names", "kvs-get-text", "kvs-has", "kvs-list-keys", "binding", "json-text-coerce", "json-parse", "json-stringify", "json-is-valid", "json-get", "json-has", "json-set", "json-delete", "json-keys", "json-length", "json-type", "json-insert", "json-swap", "json-copy", "iteration-key", "iteration-index", "iteration-value", "named-value", "named-value-exists", "structured-decode", "json-scalar-text", "yaml-stringify", "named-value-schema", "schema-exists", "structured-attempt"];
+export declare const IR_V2_EXPRESSION_KINDS: readonly ["literal", "request", "request-value", "concat", "scratch-operator", "html-build", "handler-variable", "handler-variable-exists", "handler-variable-names", "kvs-get-text", "kvs-has", "kvs-list-keys", "binding", "json-text-coerce", "json-parse", "json-stringify", "json-is-valid", "json-get", "json-has", "json-set", "json-delete", "json-keys", "json-length", "json-type", "json-insert", "json-swap", "json-copy", "iteration-key", "iteration-index", "iteration-value", "named-value", "named-value-exists", "structured-decode", "json-scalar-text", "yaml-stringify", "named-value-schema", "schema-exists", "structured-attempt"];
 export declare const IR_V2_STATEMENT_KINDS: readonly ["set-status", "set-header", "remove-header", "set-handler-variable", "change-handler-variable", "delete-handler-variable", "clear-handler-variables", "kvs-set-text", "kvs-delete", "record-create", "record-list", "record-get", "record-delete", "asset-resolve", "request-body-binary", "asset-object-get", "asset-object-put", "asset-object-delete", "if", "bounded-loop", "json-for-each", "named-value-set", "named-value-delete", "schema-define", "schema-begin", "schema-property", "schema-commit", "schema-delete", "respond-binary", "respond-named-body", "respond"];
 export type EffectKindV2 = 'response-write' | 'handler-state-write' | 'record-read' | 'record-write' | 'key-value-read' | 'key-value-write' | 'object-read' | 'object-write' | 'binary-consume' | 'control';
 export declare const IR_V2_STATEMENT_EFFECTS: {
@@ -145,7 +147,7 @@ export type ExpressionIrV2 = {
 } | {
     kind: 'request';
     valueType: 'string';
-    source: 'method' | 'path' | 'url' | 'body-text' | 'content-type' | 'client-address';
+    source: 'method' | 'path' | 'url' | 'body-text' | 'content-type' | 'client-address' | 'request-id';
     sourceRef?: SourceRefV2;
 } | {
     kind: 'request-value';
@@ -158,6 +160,22 @@ export type ExpressionIrV2 = {
     valueType: 'string';
     left: ExpressionIrV2;
     right: ExpressionIrV2;
+    sourceRef?: SourceRefV2;
+}
+/** One of Scratch's own reporters, with Scratch's casts. Its inputs are scalars. */
+ | {
+    kind: 'scratch-operator';
+    valueType: 'number' | 'boolean' | 'string';
+    operator: ScratchOperatorV2;
+    inputs: ExpressionIrV2[];
+    sourceRef?: SourceRefV2;
+}
+/** One block of the HTML builder. It reports a handle, or the HTML for `render` and `document`. */
+ | {
+    kind: 'html-build';
+    valueType: 'string';
+    operation: HtmlOperation;
+    inputs: ExpressionIrV2[];
     sourceRef?: SourceRefV2;
 } | {
     kind: 'handler-variable';

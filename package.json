@@ -59,6 +59,7 @@
     "test:conformance:target": "vitest run tests/conformance/target.test.ts",
     "test:conformance:target-runtime": "tsx scripts/check-target-runtimes.mts",
     "examples:check": "node scripts/check-examples.ts",
+    "runtime-sources": "node scripts/generate-runtime-sources.ts",
     "docs": "node scripts/generate-readme.ts",
     "docs:check": "node scripts/generate-readme.ts --check",
     "pack:check": "npm pack --dry-run --ignore-scripts",

@@ -12,6 +12,17 @@ export interface CapabilityOrigin {
   sourceRef?: SourceRefV2;
 }
 
+/** Whether a statement or an expression of the kind is anywhere in the application. */
+export function usesKind(ir: DeployIrV2, kind: string): boolean {
+  const visit = (node: unknown): boolean => {
+    if (typeof node !== 'object' || node === null) return false;
+    const {kind: found} = node as {kind?: unknown};
+    // The value of a literal is data of the project, whatever it looks like.
+    return found === kind || (found !== 'literal' && Object.values(node).some(visit));
+  };
+  return ir.routes.some((route) => visit(route.body));
+}
+
 type LocatedNode = {sourceRef?: SourceRefV2};
 
 export function extractCapabilityRequirements(ir: DeployIrV2): CapabilityRequirements {
@@ -121,6 +132,7 @@ function findInExpression(expression: ExpressionIrV2, key: string): LocatedNode 
 
 function childExpressions(expression: ExpressionIrV2): ExpressionIrV2[] {
   if (expression.kind === 'concat') return [expression.left, expression.right];
+  if (expression.kind === 'scratch-operator' || expression.kind === 'html-build') return expression.inputs;
   if (
     expression.kind === 'handler-variable' ||
     expression.kind === 'handler-variable-exists' ||

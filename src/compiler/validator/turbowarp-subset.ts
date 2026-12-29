@@ -1,7 +1,8 @@
 import {extensionConfig} from '../../config.js';
 import type {CompilerOpcodeRegistry} from '../manifest/types.js';
 import type {SourceRefV2} from '../ir-v2/types.js';
-import {readRouteGuard, type RouteGuard} from '../route-guard.js';
+import {HTML_BLOCKS, isScratchOperatorOpcode} from '../scratch-blocks.js';
+import {comparesRoute, readRouteGuard, type RouteGuard} from '../route-guard.js';
 import {
   DEFAULT_SERVER_SUBSET_POLICY,
   type ServerSubsetDiagnosticCode,
@@ -52,12 +53,14 @@ const HTTP_SERVER_OPCODES = new Set(
     'currentRequestBody',
     'currentRequestContentType',
     'currentRequestClientAddress',
+    'currentRequestId',
     'queryParameter',
     'pathParameter',
     'requestHeader',
     'handlerVariable',
     'handlerVariableExists',
-    'listHandlerVariables'
+    'listHandlerVariables',
+    ...Object.keys(HTML_BLOCKS)
   ].map((opcode) => `${HTTP_PREFIX}${opcode}`)
 );
 
@@ -164,6 +167,7 @@ function validateBlock(
     );
     return;
   }
+  if (isScratchOperatorOpcode(opcode) || opcode === 'control_if_else' || opcode === 'control_stop') return;
   if (RUNTIME_PREFIXES.some((prefix) => opcode.startsWith(prefix))) {
     addDiagnostic(
       diagnostics,
@@ -203,34 +207,22 @@ function validateBlock(
     }
     return;
   }
-  if (opcode === 'control_if' && !routeGuardBlocks.has(id)) {
+  if (opcode === 'control_if' && !routeGuardBlocks.has(id) && isMisspelledGuard(blocks, id)) {
     addDiagnostic(
       diagnostics,
       routeId,
       sourceRef,
       'TW2_CONTROL_FLOW_UNSUPPORTED',
-      'Scratch control_if is not lowered by the MVP frontend except for the top-level guard on the HTTP method and path.',
-      'Scratch truthiness and branch binding semantics are not inferred.',
-      'Use the supported method and path guard or direct typed IR input.'
-    );
-    return;
-  }
-  if (opcode === 'control_if_else') {
-    addDiagnostic(
-      diagnostics,
-      routeId,
-      sourceRef,
-      'TW2_CONTROL_FLOW_UNSUPPORTED',
-      'Scratch control_if_else is not lowered by the MVP frontend.',
-      'Scratch truthiness and branch binding semantics are not inferred.',
-      'Use direct typed IR input until frontend coercion rules are specified.'
+      'The first "if" under "when HTTP request received" compares the method or the path in a way that does not choose a route.',
+      'The condition must be method = GET (or another method), optionally joined by "and" with path = a lower-case literal path, with nothing after the "if".',
+      'Correct the condition, or use "when HTTP [METHOD] [PATH] is requested" instead.'
     );
     return;
   }
   if (
     HTTP_HATS.has(opcode) ||
     HTTP_SERVER_OPCODES.has(opcode) ||
-    opcode === 'operator_join' ||
+    opcode === 'control_if' ||
     routeGuardBlocks.has(id)
   ) {
     return;
@@ -287,6 +279,13 @@ function routeGuard(blocks: BlockMap, id: string): RouteGuard | null {
   if (parent?.opcode !== HTTP_HAT) return null;
   const conditionId = inputBlockId(inputMap(block.inputs).CONDITION, blocks);
   return conditionId === null ? null : readRouteGuard(blocks, conditionId);
+}
+
+/** Only the first block under the hat for every request can choose a route. */
+function isMisspelledGuard(blocks: BlockMap, id: string): boolean {
+  const block = blocks[id];
+  const parent = typeof block?.parent === 'string' ? blocks[block.parent] : undefined;
+  return parent?.opcode === HTTP_HAT && comparesRoute(blocks, inputBlockId(inputMap(block?.inputs).CONDITION, blocks));
 }
 
 function repeatNestingDepth(blocks: BlockMap, id: string): number {

@@ -9,6 +9,7 @@ import {
   validateHeaderName,
   validateHeaderValue
 } from './protocol';
+import {HtmlBuilder} from './html-builder.js';
 import {compareHttpRoutes, matchHttpRoute, parseHttpRoute, type HttpRoute} from './http-routes.js';
 import type {BridgeBody, BridgeRequestMessage, BridgeResponseMessage} from './protocol';
 
@@ -42,48 +43,6 @@ interface BlockUtility {
 
 const blockDefinitions = definitions.blocks as readonly BlockDefinition[];
 const DEFAULT_SERVER_URL = 'ws://127.0.0.1:8787/ws';
-const ALLOWED_HTML_TAGS = new Set([
-  'a',
-  'article',
-  'body',
-  'button',
-  'code',
-  'dd',
-  'div',
-  'dl',
-  'dt',
-  'em',
-  'footer',
-  'form',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'header',
-  'img',
-  'input',
-  'label',
-  'li',
-  'main',
-  'ol',
-  'p',
-  'pre',
-  'section',
-  'span',
-  'strong',
-  'table',
-  'tbody',
-  'td',
-  'textarea',
-  'th',
-  'thead',
-  'tr',
-  'ul'
-]);
-const VOID_HTML_TAGS = new Set(['img', 'input']);
-const VALID_ATTRIBUTE = /^[a-zA-Z_:][a-zA-Z0-9:_.-]*$/;
 const VALID_MARKDOWN_LANGUAGE = /^[a-zA-Z0-9_+.-]*$/;
 const HTTP_REQUEST_HAT = 'whenHttpRequestReceived';
 const HTTP_ROUTE_HAT = 'whenHttpRouteRequested';
@@ -94,26 +53,9 @@ const THREAD_DONE = 4;
 const HANDLER_CHECK_INTERVAL_MS = 10;
 /** Used when the bridge server is too old to say how long it waits. */
 const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
-const URL_ATTRIBUTES = new Set(['action', 'cite', 'formaction', 'href', 'poster', 'src', 'xlink:href']);
-const URL_LIST_ATTRIBUTES = new Set(['srcset']);
-const SAFE_URL_SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
 const NAMED_BODY_KINDS = new Set(['structured', 'document', 'binary', 'asset']);
 const NAMED_BODY_SCOPES = new Set(['target', 'project']);
 const NAMED_BODY_REPRESENTATIONS = new Set(['json', 'yaml', 'html', 'markdown', 'raw']);
-
-type HtmlNode = HtmlElementNode | HtmlTextNode;
-
-interface HtmlElementNode {
-  kind: 'element';
-  tag: string;
-  attributes: Record<string, string>;
-  children: string[];
-}
-
-interface HtmlTextNode {
-  kind: 'text';
-  text: string;
-}
 
 interface ResponseBuilder {
   status: number;
@@ -160,7 +102,7 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
   private nextHandleId = 1;
   private readonly httpLogs: unknown[] = [];
   private readonly markdownBuilders = new Map<string, string[]>();
-  private readonly htmlNodes = new Map<string, HtmlNode>();
+  private readonly html = new HtmlBuilder();
   private readonly requestContexts = new Map<string, RequestContext>();
   private currentRequestContextId = '';
   private readonly waitingRequestIds: string[] = [];
@@ -506,7 +448,7 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
   }
 
   public newMarkdownDocument(): string {
-    const handle = this.nextHandle('md');
+    const handle = this.nextHandle();
     this.markdownBuilders.set(handle, []);
     return handle;
   }
@@ -544,60 +486,31 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
   }
 
   public newHtmlElement(args: {TAG: unknown}): string {
-    const tag = normalizeHtmlTag(Scratch.Cast.toString(args.TAG));
-    const handle = this.nextHandle('html');
-    this.htmlNodes.set(handle, {kind: 'element', tag, attributes: {}, children: []});
-    return handle;
+    return this.html.element(Scratch.Cast.toString(args.TAG));
   }
 
   public htmlText(args: {TEXT: unknown}): string {
-    const handle = this.nextHandle('html');
-    this.htmlNodes.set(handle, {kind: 'text', text: Scratch.Cast.toString(args.TEXT)});
-    return handle;
+    return this.html.text(Scratch.Cast.toString(args.TEXT));
   }
 
   public htmlSetAttribute(args: {NODE: unknown; NAME: unknown; VALUE: unknown}): string {
-    const handle = this.ensureHtmlElementHandle(args.NODE);
-    const node = this.htmlNodes.get(handle);
-    const name = Scratch.Cast.toString(args.NAME).trim();
-    const normalizedName = name.toLowerCase();
-    const value = Scratch.Cast.toString(args.VALUE);
-    if (
-      node?.kind === 'element' &&
-      VALID_ATTRIBUTE.test(name) &&
-      !normalizedName.startsWith('on') &&
-      isSafeAttributeValue(normalizedName, value)
-    ) {
-      node.attributes[name] = value;
-    }
-    return handle;
+    return this.html.setAttribute(
+      Scratch.Cast.toString(args.NODE),
+      Scratch.Cast.toString(args.NAME),
+      Scratch.Cast.toString(args.VALUE)
+    );
   }
 
   public htmlAppendChild(args: {PARENT: unknown; CHILD: unknown}): string {
-    const parentHandle = this.ensureHtmlElementHandle(args.PARENT);
-    const childHandle = Scratch.Cast.toString(args.CHILD);
-    const parent = this.htmlNodes.get(parentHandle);
-    if (
-      parent?.kind === 'element' &&
-      this.htmlNodes.has(childHandle) &&
-      parentHandle !== childHandle &&
-      !this.hasHtmlDescendant(childHandle, parentHandle, new Set())
-    ) {
-      parent.children.push(childHandle);
-    }
-    return parentHandle;
+    return this.html.append(Scratch.Cast.toString(args.PARENT), Scratch.Cast.toString(args.CHILD));
   }
 
   public renderHtml(args: {NODE: unknown}): string {
-    return this.renderHtmlNode(Scratch.Cast.toString(args.NODE), new Set());
+    return this.html.render(Scratch.Cast.toString(args.NODE));
   }
 
   public renderHtmlDocument(args: {TITLE: unknown; BODY: unknown}): string {
-    const title = escapeHtml(Scratch.Cast.toString(args.TITLE));
-    return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${this.renderHtmlNode(
-      Scratch.Cast.toString(args.BODY),
-      new Set()
-    )}</body></html>`;
+    return this.html.document(Scratch.Cast.toString(args.TITLE), Scratch.Cast.toString(args.BODY));
   }
 
   private stringifyMessage(message: unknown): string {
@@ -822,43 +735,8 @@ function escapeHtml(value){return value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<'
     return next;
   }
 
-  private ensureHtmlElementHandle(value: unknown): string {
-    const handle = Scratch.Cast.toString(value);
-    const node = this.htmlNodes.get(handle);
-    if (node?.kind === 'element') return handle;
-    return this.newHtmlElement({TAG: 'div'});
-  }
-
-  private renderHtmlNode(handle: string, visiting: Set<string>): string {
-    if (visiting.has(handle)) return '';
-    const node = this.htmlNodes.get(handle);
-    if (!node) return '';
-    if (node.kind === 'text') return escapeHtml(node.text);
-    visiting.add(handle);
-    const attributes = Object.entries(node.attributes)
-      .map(([name, value]) => ` ${name}="${escapeHtml(value)}"`)
-      .join('');
-    if (VOID_HTML_TAGS.has(node.tag)) {
-      visiting.delete(handle);
-      return `<${node.tag}${attributes}>`;
-    }
-    const children = node.children.map((child) => this.renderHtmlNode(child, visiting)).join('');
-    visiting.delete(handle);
-    return `<${node.tag}${attributes}>${children}</${node.tag}>`;
-  }
-
-  private hasHtmlDescendant(handle: string, targetHandle: string, visited: Set<string>): boolean {
-    if (visited.has(handle)) return false;
-    visited.add(handle);
-    const node = this.htmlNodes.get(handle);
-    if (node?.kind !== 'element') return false;
-    return node.children.some(
-      (child) => child === targetHandle || this.hasHtmlDescendant(child, targetHandle, visited)
-    );
-  }
-
-  private nextHandle(prefix: 'md' | 'html'): string {
-    const handle = `${prefix}:${this.nextHandleId}`;
+  private nextHandle(): string {
+    const handle = `md:${this.nextHandleId}`;
     this.nextHandleId += 1;
     return handle;
   }
@@ -966,50 +844,4 @@ function escapeMarkdownLine(value: string): string {
 
 function escapeMarkdownParagraph(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/([`*_#[\]])/g, '\\$1');
-}
-
-function normalizeHtmlTag(value: string): string {
-  const tag = value.trim().toLowerCase();
-  return ALLOWED_HTML_TAGS.has(tag) ? tag : 'div';
-}
-
-function isSafeAttributeValue(name: string, value: string): boolean {
-  if (URL_LIST_ATTRIBUTES.has(name)) return isSafeUrlList(value);
-  if (URL_ATTRIBUTES.has(name)) return isSafeUrl(value);
-  return true;
-}
-
-function isSafeUrlList(value: string): boolean {
-  return value
-    .split(',')
-    .map((candidate) => candidate.trim().split(/\s+/, 1)[0] ?? '')
-    .every((url) => isSafeUrl(url));
-}
-
-function isSafeUrl(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed) return true;
-  const normalized = stripUrlSchemeSeparators(trimmed);
-  const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(normalized)?.[1]?.toLowerCase();
-  return scheme === undefined || SAFE_URL_SCHEMES.has(scheme);
-}
-
-function stripUrlSchemeSeparators(value: string): string {
-  let result = '';
-  for (const character of value) {
-    const code = character.charCodeAt(0);
-    if (code <= 0x1f || code === 0x7f || /\s/.test(character)) continue;
-    result += character;
-  }
-  return result;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => {
-    if (character === '&') return '&amp;';
-    if (character === '<') return '&lt;';
-    if (character === '>') return '&gt;';
-    if (character === '"') return '&quot;';
-    return '&#39;';
-  });
 }

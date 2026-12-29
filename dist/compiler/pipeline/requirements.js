@@ -1,3 +1,14 @@
+/** Whether a statement or an expression of the kind is anywhere in the application. */
+export function usesKind(ir, kind) {
+    const visit = (node) => {
+        if (typeof node !== 'object' || node === null)
+            return false;
+        const { kind: found } = node;
+        // The value of a literal is data of the project, whatever it looks like.
+        return found === kind || (found !== 'literal' && Object.values(node).some(visit));
+    };
+    return ir.routes.some((route) => visit(route.body));
+}
 export function extractCapabilityRequirements(ir) {
     return { keys: [...new Set(ir.capabilities.map(capabilityKey))].sort() };
 }
@@ -121,6 +132,8 @@ function findInExpression(expression, key) {
 function childExpressions(expression) {
     if (expression.kind === 'concat')
         return [expression.left, expression.right];
+    if (expression.kind === 'scratch-operator' || expression.kind === 'html-build')
+        return expression.inputs;
     if (expression.kind === 'handler-variable' ||
         expression.kind === 'handler-variable-exists' ||
         expression.kind === 'json-text-coerce') {

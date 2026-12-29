@@ -11,8 +11,11 @@ MVPで許可するblockは次の範囲です。
 - HTTP request hat（全requestを受ける`when HTTP request received`と、methodとpathを指定する`when HTTP [METHOD] [PATH] is requested`）、request field／query／header reporter
 - response status／header／terminal response
 - request-local handler variable
-- HTTP methodとpathのguardとしてのtop-level `control_if`。`<current HTTP method = GET>`、または`<<current HTTP method = GET> and <current request path = /works>>`の形に限る。pathは小文字のliteralで、指定したときはsprite名の代わりにrouteのpathになる
-- string join等、loweringが定義されたpure expression
+- HTTP methodとpathのguardとしてのtop-level `control_if`。pathまたはmethodを読む条件を持つ、`when HTTP request received`直下の`control_if`をguardとみなす。`<current HTTP method = GET>`、または`<<current HTTP method = GET> and <current request path = /works>>`の形に限る。pathは小文字のliteralで、指定したときはsprite名の代わりにrouteのpathになる
+- 条件分岐の`control_if`と`control_if_else`、応答した後の`control_stop`（`this script`だけ）。下の「条件分岐と応答」に従う
+- Scratchの演算block（`operator_*`）、`sensing_dayssince2000`、`sensing_current`。型の変換はScratchのCastと同じで、`tests/scratch-operators.test.ts`がScratch VMと照合する
+- HTMLを組み立てるblock（`newHtmlElement`〜`renderHtmlDocument`）。`src/html-builder.ts`をextensionと生成物で共有するため、escapeと、危険な属性・URLの除外も同じになる
+- `currentRequestId`。serverではrequestごとのUUIDを返す
 - literal `0..1000`の`control_repeat`
 - lock済みmanifestで`server.supported: true`かつcompiler allowlistとsignatureが一致するoperation
 
@@ -25,10 +28,21 @@ MVPで許可するblockは次の範囲です。
 | unbounded loop | `control_forever` | `TW2_UNBOUNDED_LOOP` | 上限を静的証明できない |
 | clone | `control_*clone*` | `TW2_CLONE_UNSUPPORTED` | sprite runtime stateへ依存する |
 | renderer/audio/UI | `motion_*`、`looks_*`、`sound_*`等 | `TW2_RUNTIME_DEPENDENCY_UNSUPPORTED` | browser／sprite runtimeへ依存する |
-| 一般Scratch branch | `control_if_else`等 | `TW2_CONTROL_FLOW_UNSUPPORTED` | Scratch coercionをMVP frontendで推測しない |
+| routeを選べないguard | hat直下の`control_if` | `TW2_CONTROL_FLOW_UNSUPPORTED` | methodやpathを上の形で比べていないと、routeを決められない |
 | manifest未許可 | 任意extension block | `TW2_UNSUPPORTED_OPERATION` | block manifestの存在だけではserver実行を許可しない |
 
 project内に存在してもHTTP request hatから到達しないbrowser scriptはserver compilerの対象にせず、このvalidatorでは拒否しません。
+
+## 条件分岐と応答
+
+browserでは応答blockの後もscriptが続き、serverでは応答で終わります。動作が食い違う形は、変換時に止めます。
+
+- どのbranchを通っても、必ず応答する。応答しない経路があれば`TW2_MISSING_RESPONSE`
+- 応答した後に別のblockを実行しない。あれば`TW2_RESPONSE_NOT_LAST`。残りを`else`に入れるか、応答の直後に`stop this script`を置く
+- 条件が空なら偽。booleanでない値はScratchのCastでbooleanにする
+- loopの中では応答できない
+
+`sensing_current`は、serverの時刻帯の値を返します。Cloudflare WorkersではUTCなので、`TW2_SERVER_TIME_ZONE`の警告を出します。生成は止めません。
 
 ## Hatとroute
 

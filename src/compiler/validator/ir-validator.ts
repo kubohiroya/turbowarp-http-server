@@ -421,16 +421,11 @@ function validateExpression(
   if (expression.kind === 'concat') {
     const left = validateExpression(expression.left, bindings, context);
     const right = validateExpression(expression.right, bindings, context);
-    if (!sameValueType(left, 'string') || !sameValueType(right, 'string')) {
-      report(
-        context,
-        'TW2_BINDING_TYPE_MISMATCH',
-        'concat operands must both have string type.',
-        'IR v2 does not apply implicit JSON or binary coercion.',
-        'Serialize or convert each operand explicitly.',
-        expression.sourceRef
-      );
-    }
+    requireScalarOperands([left, right], context, expression.sourceRef);
+  }
+  if (expression.kind === 'scratch-operator' || expression.kind === 'html-build') {
+    const types = expression.inputs.map((input) => validateExpression(input, bindings, context));
+    requireScalarOperands(types, context, expression.sourceRef);
   }
   if (expression.kind === 'handler-variable' || expression.kind === 'handler-variable-exists') {
     requireScratchScalar(
@@ -698,17 +693,37 @@ function requireCapability(
   );
 }
 
+/** Scratch casts a number or a boolean to text by itself, but a list or a file has no text of its own. */
+function requireScalarOperands(
+  types: readonly ValueTypeV2[],
+  context: ValidationContext,
+  sourceRef: SourceRefV2 | undefined
+): void {
+  if (types.every(isScratchScalar)) return;
+  report(
+    context,
+    'TW2_BINDING_TYPE_MISMATCH',
+    'Operands must be text, numbers or booleans.',
+    'IR v2 does not apply implicit JSON or binary coercion.',
+    'Serialize or convert each operand explicitly.',
+    sourceRef
+  );
+}
+
+/** json-text is a string at runtime, so it is Scratch text wherever a scalar is cast to a string. */
+function isScratchScalar(type: ValueTypeV2): boolean {
+  return valueTypeMembers(type).every(
+    (member) => member === 'string' || member === 'json-text' || member === 'number' || member === 'boolean'
+  );
+}
+
 function requireScratchScalar(
   type: ValueTypeV2,
   context: ValidationContext,
   sourceRef: SourceRefV2 | undefined,
   subject: string
 ): void {
-  // json-text is a string at runtime, so it is Scratch text wherever a scalar is cast to a string.
-  const members = valueTypeMembers(type);
-  if (members.every((member) => member === 'string' || member === 'json-text' || member === 'number' || member === 'boolean')) {
-    return;
-  }
+  if (isScratchScalar(type)) return;
   report(
     context,
     'TW2_HANDLER_VARIABLE_TYPE',
@@ -811,6 +826,7 @@ function statementWork(statement: StatementIrV2, limit: number): number {
 }
 
 function expressionWork(expression: ExpressionIrV2, limit: number): number {
+  if (expression.kind === 'scratch-operator' || expression.kind === 'html-build') return inputsWork(expression.inputs, 1, limit);
   if (expression.kind === 'concat') {
     return saturatedAdd(
       saturatedAdd(1, expressionWork(expression.left, limit), limit),
