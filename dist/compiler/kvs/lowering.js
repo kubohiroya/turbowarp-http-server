@@ -1,6 +1,13 @@
 const EXTENSION_ID = 'kubohiroyakvs';
 const PACKAGE_NAME = '@kubohiroya/turbowarp-kvs';
-const PACKAGE_VERSION = '0.1.0';
+/**
+ * Exact package versions whose manifest signatures and block semantics this lowering was checked
+ * against. Any other locked version stops at the first KVS block; nothing falls back.
+ */
+export const KVS_PACKAGE_VERSIONS = [
+    '0.1.0', '0.2.0', '0.2.1', '0.3.0', '0.4.0', '0.4.1', '0.5.0', '0.5.1', '0.6.0', '0.6.1',
+    '0.7.0', '0.7.1', '0.7.2', '0.7.3'
+];
 export class KvsLoweringContext {
     constructor(diagnostics = []) {
         this.diagnostics = diagnostics;
@@ -45,7 +52,7 @@ export class KvsLoweringContext {
     operation(entry, sourceRef) {
         if (entry.extensionId !== EXTENSION_ID ||
             entry.packageName !== PACKAGE_NAME ||
-            entry.packageVersion !== PACKAGE_VERSION ||
+            !KVS_PACKAGE_VERSIONS.includes(entry.packageVersion) ||
             entry.block.server?.supported !== true ||
             entry.block.server.irOperation === undefined) {
             return this.unsupported(entry.projectOpcode, sourceRef);

@@ -1143,8 +1143,9 @@ var TurboWarpHttpServerExtension = class {
 	lastMessage() {
 		return this.lastReceivedMessage;
 	}
+	/** Asked once per started thread: the VM ends the thread at the hat unless this is true. */
 	whenHttpRequestReceived() {
-		return false;
+		return true;
 	}
 	useHttpRequest(args) {
 		const id = Scratch.Cast.toString(args.ID);
@@ -1539,6 +1540,7 @@ function escapeHtml(value){return value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<'
 			opcode: block.opcode,
 			blockType: Scratch.BlockType[block.blockType],
 			text: Scratch.translate(block.text),
+			...block.blockType === "HAT" ? { isEdgeActivated: false } : {},
 			arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, argument]) => [name, {
 				type: Scratch.ArgumentType[argument.type],
 				defaultValue: argument.defaultValue

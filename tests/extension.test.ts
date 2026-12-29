@@ -170,6 +170,17 @@ describe('TurboWarpHttpServerExtension', () => {
     expect(extension.currentRequestId()).toBe('req-hat');
   });
 
+  it('declares a hat the VM keeps running when a request starts it', () => {
+    const extension = new TurboWarpHttpServerExtension();
+    const {blocks} = extension.getInfo() as {blocks: Array<{opcode: string; isEdgeActivated?: boolean}>};
+
+    // The VM retires a started thread whose hat reports false, so the script below it never ran.
+    expect(extension.whenHttpRequestReceived()).toBe(true);
+    expect(blocks.filter((block) => block.isEdgeActivated !== undefined)).toEqual([
+      expect.objectContaining({opcode: 'whenHttpRequestReceived', isEdgeActivated: false})
+    ]);
+  });
+
   it('returns safe defaults outside a request context', () => {
     const extension = new TurboWarpHttpServerExtension();
 

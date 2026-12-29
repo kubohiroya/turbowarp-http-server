@@ -58,7 +58,8 @@
           "opcode": "whenHttpRequestReceived",
           "blockType": "hat",
           "text": "when HTTP request received",
-          "arguments": {}
+          "arguments": {},
+          "isEdgeActivated": false
         },
         {
           "opcode": "useHttpRequest",

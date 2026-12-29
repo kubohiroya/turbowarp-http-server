@@ -175,8 +175,9 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
     return this.lastReceivedMessage;
   }
 
+  /** Asked once per started thread: the VM ends the thread at the hat unless this is true. */
   public whenHttpRequestReceived(): boolean {
-    return false;
+    return true;
   }
 
   public useHttpRequest(args: {ID: unknown}): void {
@@ -661,6 +662,8 @@ function escapeHtml(value){return value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<'
       opcode: block.opcode,
       blockType: Scratch.BlockType[block.blockType],
       text: Scratch.translate(block.text),
+      // Only startHats runs the hat. An edge-activated hat would also be polled on every frame.
+      ...(block.blockType === 'HAT' ? {isEdgeActivated: false} : {}),
       arguments: Object.fromEntries(
         Object.entries(block.arguments).map(([name, argument]) => [
           name,
