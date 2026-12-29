@@ -1,9 +1,11 @@
 import {readFileSync} from 'node:fs';
+import {createInterface} from 'node:readline/promises';
 import {HtdigestFile} from './auth/digest-file.js';
 import type {DigestAuthOptions} from './auth/digest.js';
 import {startServer} from './server.js';
 import type {CommunityServerOptions} from './community.js';
 import {compileToDirectory, DEFAULT_APPLICATION_NAME, formatDiagnostic, type CompilerInputFormat} from './compiler/index.js';
+import {createDeployEnvironment, deployToCloudflare, type DeployOptions} from './deploy.js';
 
 interface CliOptions {
   hostname: string;
@@ -35,6 +37,12 @@ async function main(args: readonly string[]): Promise<void> {
       console.warn(formatDiagnostic(diagnostic));
     }
     console.log(`Generated ${result.files.length} files in ${options.output}.`);
+    return;
+  }
+
+  if (args[0] === 'deploy') {
+    const options = parseDeployArgs(args.slice(1));
+    await deployToCloudflare(options, createDeployEnvironment(options.directory, confirm));
     return;
   }
 
@@ -200,6 +208,46 @@ function parseCompileArgs(args: readonly string[]): {
   };
 }
 
+function parseDeployArgs(args: readonly string[]): DeployOptions {
+  const options: DeployOptions = {directory: '', update: false, yes: false, dryRun: false};
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === '--directory') {
+      options.directory = requireValue(args, index, '--directory');
+      index += 1;
+    } else if (arg === '--account') {
+      options.account = requireValue(args, index, '--account');
+      index += 1;
+    } else if (arg === '--secrets-file') {
+      options.secretsFile = requireValue(args, index, '--secrets-file');
+      index += 1;
+    } else if (arg === '--update') {
+      options.update = true;
+    } else if (arg === '--yes') {
+      options.yes = true;
+    } else if (arg === '--dry-run') {
+      options.dryRun = true;
+    } else if (arg === '--help' || arg === '-h') {
+      printDeployHelp();
+      process.exit(0);
+    } else {
+      throw new Error(`Unknown deploy argument: ${arg}`);
+    }
+  }
+  if (!options.directory) throw new Error('deploy requires --directory <directory>.');
+  return options;
+}
+
+async function confirm(question: string): Promise<boolean | null> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
+  const prompt = createInterface({input: process.stdin, output: process.stdout});
+  try {
+    return /^y(?:es)?$/iu.test((await prompt.question(`${question} [y/N] `)).trim());
+  } finally {
+    prompt.close();
+  }
+}
+
 function toServerOptions(options: CliOptions): Parameters<typeof startServer>[0] {
   const serverOptions: Parameters<typeof startServer>[0] = {
     hostname: options.hostname,
@@ -252,6 +300,7 @@ function printHelp(): void {
   console.log(`Usage:
   turbowarp-http-server [--host <host>] [--port <port>]
   turbowarp-http-server compile --input <file> --output <directory> [options]
+  turbowarp-http-server deploy --directory <directory> [options]
 
 Starts the companion HTTP/WebSocket bridge for the TurboWarp extension.
 
@@ -294,6 +343,26 @@ Options:
   --manifest-lock <file> Locked extension manifests for TurboWarp project input.
   --enable-named-response-body Enable the experimental named body IR operation (default OFF).
   --force              Replace generated files in a non-empty output directory.
+  -h, --help           Show this help.
+`);
+}
+
+function printDeployHelp(): void {
+  console.log(`Usage: turbowarp-http-server deploy --directory <directory> [options]
+
+Deploys an application compiled with --target cloudflare-workers to your Cloudflare account.
+It shows what it will create or replace, and asks before changing anything.
+
+Sign in first: run "npx wrangler login" in the directory, or set CLOUDFLARE_API_TOKEN.
+
+Options:
+  --directory <directory> Output directory of the compile command.
+  --dry-run            Show what would be created or replaced, and stop.
+  --update             Allow replacing a Worker with the same name.
+  --yes                Deploy without asking. Does not include --update.
+  --account <id>       Cloudflare account, when there are several.
+                       Defaults to CLOUDFLARE_ACCOUNT_ID.
+  --secrets-file <file> .env or JSON file with secrets, passed on to Wrangler.
   -h, --help           Show this help.
 `);
 }
