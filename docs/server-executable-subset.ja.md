@@ -11,7 +11,7 @@ MVPで許可するblockは次の範囲です。
 - HTTP request hat、request field／query／header reporter
 - response status／header／terminal response
 - request-local handler variable
-- HTTP method guardとしてのtop-level `control_if`
+- HTTP methodとpathのguardとしてのtop-level `control_if`。`<current HTTP method = GET>`、または`<<current HTTP method = GET> and <current request path = /works>>`の形に限る。pathは小文字のliteralで、指定したときはsprite名の代わりにrouteのpathになる
 - string join等、loweringが定義されたpure expression
 - literal `0..1000`の`control_repeat`
 - lock済みmanifestで`server.supported: true`かつcompiler allowlistとsignatureが一致するoperation
