@@ -1,0 +1,1467 @@
+{
+  "targets": [
+    {
+      "isStage": true,
+      "name": "Stage",
+      "variables": {},
+      "lists": {},
+      "broadcasts": {},
+      "blocks": {
+        "b2": {
+          "opcode": "kubohiroyastructureddata_parseJson",
+          "next": "b4",
+          "parent": "h1",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "keys"
+              ]
+            ],
+            "TEXT": [
+              3,
+              "b3",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b3": {
+          "opcode": "kubohiroyakvs_listKeys",
+          "next": null,
+          "parent": "b2",
+          "inputs": {
+            "NAMESPACE": [
+              1,
+              [
+                10,
+                "posts"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b4": {
+          "opcode": "kubohiroyaturbowarphttpserver_setHandlerVariable",
+          "next": "b6",
+          "parent": "b2",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "list"
+              ]
+            ],
+            "VALUE": [
+              3,
+              "b5",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b5": {
+          "opcode": "kubohiroyaturbowarphttpserver_newHtmlElement",
+          "next": null,
+          "parent": "b4",
+          "inputs": {
+            "TAG": [
+              1,
+              [
+                10,
+                "ul"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b6": {
+          "opcode": "kubohiroyastructureddata_forEachAtPath",
+          "next": "b23",
+          "parent": "b4",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "keys"
+              ]
+            ],
+            "PATH": [
+              1,
+              [
+                10,
+                "$"
+              ]
+            ],
+            "MAX": [
+              1,
+              [
+                10,
+                "100"
+              ]
+            ],
+            "SUBSTACK": [
+              2,
+              "b7"
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b7": {
+          "opcode": "kubohiroyastructureddata_parseJson",
+          "next": "b10",
+          "parent": "b6",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ],
+            "TEXT": [
+              3,
+              "b8",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b8": {
+          "opcode": "kubohiroyakvs_getValue",
+          "next": null,
+          "parent": "b7",
+          "inputs": {
+            "NAMESPACE": [
+              1,
+              [
+                10,
+                "posts"
+              ]
+            ],
+            "KEY": [
+              3,
+              "b9",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b9": {
+          "opcode": "kubohiroyastructureddata_currentTextAtPath",
+          "next": null,
+          "parent": "b8",
+          "inputs": {
+            "PATH": [
+              1,
+              [
+                10,
+                "$"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b10": {
+          "opcode": "kubohiroyaturbowarphttpserver_setHandlerVariable",
+          "next": null,
+          "parent": "b7",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "list"
+              ]
+            ],
+            "VALUE": [
+              3,
+              "b11",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b11": {
+          "opcode": "kubohiroyaturbowarphttpserver_htmlAppendChild",
+          "next": null,
+          "parent": "b10",
+          "inputs": {
+            "PARENT": [
+              3,
+              "b12",
+              [
+                10,
+                ""
+              ]
+            ],
+            "CHILD": [
+              3,
+              "b13",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b12": {
+          "opcode": "kubohiroyaturbowarphttpserver_handlerVariable",
+          "next": null,
+          "parent": "b11",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "list"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b13": {
+          "opcode": "kubohiroyaturbowarphttpserver_htmlAppendChild",
+          "next": null,
+          "parent": "b11",
+          "inputs": {
+            "PARENT": [
+              3,
+              "b14",
+              [
+                10,
+                ""
+              ]
+            ],
+            "CHILD": [
+              3,
+              "b20",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b14": {
+          "opcode": "kubohiroyaturbowarphttpserver_htmlAppendChild",
+          "next": null,
+          "parent": "b13",
+          "inputs": {
+            "PARENT": [
+              3,
+              "b15",
+              [
+                10,
+                ""
+              ]
+            ],
+            "CHILD": [
+              3,
+              "b16",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b15": {
+          "opcode": "kubohiroyaturbowarphttpserver_newHtmlElement",
+          "next": null,
+          "parent": "b14",
+          "inputs": {
+            "TAG": [
+              1,
+              [
+                10,
+                "li"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b16": {
+          "opcode": "kubohiroyaturbowarphttpserver_htmlAppendChild",
+          "next": null,
+          "parent": "b14",
+          "inputs": {
+            "PARENT": [
+              3,
+              "b17",
+              [
+                10,
+                ""
+              ]
+            ],
+            "CHILD": [
+              3,
+              "b18",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b17": {
+          "opcode": "kubohiroyaturbowarphttpserver_newHtmlElement",
+          "next": null,
+          "parent": "b16",
+          "inputs": {
+            "TAG": [
+              1,
+              [
+                10,
+                "strong"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b18": {
+          "opcode": "kubohiroyaturbowarphttpserver_htmlText",
+          "next": null,
+          "parent": "b16",
+          "inputs": {
+            "TEXT": [
+              3,
+              "b19",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b19": {
+          "opcode": "kubohiroyastructureddata_getTextAtPath",
+          "next": null,
+          "parent": "b18",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ],
+            "PATH": [
+              1,
+              [
+                10,
+                "$.name"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b20": {
+          "opcode": "kubohiroyaturbowarphttpserver_htmlText",
+          "next": null,
+          "parent": "b13",
+          "inputs": {
+            "TEXT": [
+              3,
+              "b21",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b21": {
+          "opcode": "operator_join",
+          "next": null,
+          "parent": "b20",
+          "inputs": {
+            "STRING1": [
+              1,
+              [
+                10,
+                " "
+              ]
+            ],
+            "STRING2": [
+              3,
+              "b22",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b22": {
+          "opcode": "kubohiroyastructureddata_getTextAtPath",
+          "next": null,
+          "parent": "b21",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ],
+            "PATH": [
+              1,
+              [
+                10,
+                "$.message"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b23": {
+          "opcode": "kubohiroyaturbowarphttpserver_respondWithHtml",
+          "next": null,
+          "parent": "b6",
+          "inputs": {
+            "BODY": [
+              3,
+              "b24",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b24": {
+          "opcode": "operator_join",
+          "next": null,
+          "parent": "b23",
+          "inputs": {
+            "STRING1": [
+              3,
+              "b25",
+              [
+                10,
+                ""
+              ]
+            ],
+            "STRING2": [
+              1,
+              [
+                10,
+                "<script>document.querySelector('form').onsubmit = async (event) => {\n  event.preventDefault();\n  const body = JSON.stringify(Object.fromEntries(new FormData(event.target)));\n  const response = await fetch('/posts', {method: 'POST', headers: {'content-type': 'application/json'}, body});\n  if (response.ok) location.reload();\n  else document.getElementById('status').textContent = await response.text();\n};</script></body></html>"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b25": {
+          "opcode": "operator_join",
+          "next": null,
+          "parent": "b24",
+          "inputs": {
+            "STRING1": [
+              3,
+              "b26",
+              [
+                10,
+                ""
+              ]
+            ],
+            "STRING2": [
+              3,
+              "b30",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b26": {
+          "opcode": "operator_join",
+          "next": null,
+          "parent": "b25",
+          "inputs": {
+            "STRING1": [
+              3,
+              "b27",
+              [
+                10,
+                ""
+              ]
+            ],
+            "STRING2": [
+              1,
+              [
+                10,
+                " / 40 件</p>"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b27": {
+          "opcode": "operator_join",
+          "next": null,
+          "parent": "b26",
+          "inputs": {
+            "STRING1": [
+              3,
+              "b28",
+              [
+                10,
+                ""
+              ]
+            ],
+            "STRING2": [
+              3,
+              "b29",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b28": {
+          "opcode": "operator_join",
+          "next": null,
+          "parent": "b27",
+          "inputs": {
+            "STRING1": [
+              1,
+              [
+                10,
+                "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>掲示板</title></head><body><h1>掲示板</h1><form><label>名前 <input name=\"name\" maxlength=\"40\" required></label> <label>メッセージ <input name=\"message\" maxlength=\"240\" required></label> <button>投稿</button></form><p id=\"status\" role=\"status\"></p>"
+              ]
+            ],
+            "STRING2": [
+              1,
+              [
+                10,
+                "<p>"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b29": {
+          "opcode": "kubohiroyastructureddata_lengthAtPath",
+          "next": null,
+          "parent": "b27",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "keys"
+              ]
+            ],
+            "PATH": [
+              1,
+              [
+                10,
+                "$"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b30": {
+          "opcode": "kubohiroyaturbowarphttpserver_renderHtml",
+          "next": null,
+          "parent": "b25",
+          "inputs": {
+            "NODE": [
+              3,
+              "b31",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b31": {
+          "opcode": "kubohiroyaturbowarphttpserver_handlerVariable",
+          "next": null,
+          "parent": "b30",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "list"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "h1": {
+          "opcode": "kubohiroyaturbowarphttpserver_whenHttpRouteRequested",
+          "next": "b2",
+          "parent": null,
+          "inputs": {
+            "PATH": [
+              1,
+              [
+                10,
+                "/"
+              ]
+            ]
+          },
+          "fields": {
+            "METHOD": [
+              "GET",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": true,
+          "x": 0,
+          "y": 250
+        },
+        "b33": {
+          "opcode": "control_if",
+          "next": "b36",
+          "parent": "h32",
+          "inputs": {
+            "CONDITION": [
+              2,
+              "b34"
+            ],
+            "SUBSTACK": [
+              2,
+              "b35"
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b34": {
+          "opcode": "kubohiroyastructureddata_hasStructuredData",
+          "next": null,
+          "parent": "b33",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b35": {
+          "opcode": "kubohiroyastructureddata_deleteStructuredData",
+          "next": null,
+          "parent": "b33",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b36": {
+          "opcode": "kubohiroyastructureddata_defineSchema",
+          "next": "b37",
+          "parent": "b33",
+          "inputs": {
+            "SCHEMA_ID": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ],
+            "VERSION": [
+              1,
+              [
+                10,
+                "1.0.0"
+              ]
+            ],
+            "TEXT": [
+              1,
+              [
+                10,
+                "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"name\",\"message\"],\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":40},\"message\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":240}}}"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b37": {
+          "opcode": "kubohiroyastructureddata_parseJsonWithSchema",
+          "next": "b39",
+          "parent": "b36",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ],
+            "SCHEMA_ID": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ],
+            "VERSION": [
+              1,
+              [
+                10,
+                "1.0.0"
+              ]
+            ],
+            "TEXT": [
+              3,
+              "b38",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b38": {
+          "opcode": "kubohiroyaturbowarphttpserver_currentRequestBody",
+          "next": null,
+          "parent": "b37",
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b39": {
+          "opcode": "control_if",
+          "next": "b45",
+          "parent": "b37",
+          "inputs": {
+            "CONDITION": [
+              2,
+              "b40"
+            ],
+            "SUBSTACK": [
+              2,
+              "b42"
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b40": {
+          "opcode": "operator_not",
+          "next": null,
+          "parent": "b39",
+          "inputs": {
+            "OPERAND": [
+              2,
+              "b41"
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b41": {
+          "opcode": "kubohiroyastructureddata_hasStructuredData",
+          "next": null,
+          "parent": "b40",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b42": {
+          "opcode": "kubohiroyaturbowarphttpserver_setHttpStatus",
+          "next": "b43",
+          "parent": "b39",
+          "inputs": {
+            "STATUS": [
+              1,
+              [
+                10,
+                "400"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b43": {
+          "opcode": "kubohiroyaturbowarphttpserver_respondWithText",
+          "next": "b44",
+          "parent": "b42",
+          "inputs": {
+            "BODY": [
+              1,
+              [
+                10,
+                "名前は40文字、メッセージは240文字までで入れてください。"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b44": {
+          "opcode": "control_stop",
+          "next": null,
+          "parent": "b43",
+          "inputs": {},
+          "fields": {
+            "STOP_OPTION": [
+              "this script",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b45": {
+          "opcode": "kubohiroyastructureddata_parseJson",
+          "next": "b47",
+          "parent": "b39",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "keys"
+              ]
+            ],
+            "TEXT": [
+              3,
+              "b46",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b46": {
+          "opcode": "kubohiroyakvs_listKeys",
+          "next": null,
+          "parent": "b45",
+          "inputs": {
+            "NAMESPACE": [
+              1,
+              [
+                10,
+                "posts"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b47": {
+          "opcode": "control_if",
+          "next": "b53",
+          "parent": "b45",
+          "inputs": {
+            "CONDITION": [
+              2,
+              "b48"
+            ],
+            "SUBSTACK": [
+              2,
+              "b50"
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b48": {
+          "opcode": "operator_gt",
+          "next": null,
+          "parent": "b47",
+          "inputs": {
+            "OPERAND1": [
+              3,
+              "b49",
+              [
+                10,
+                ""
+              ]
+            ],
+            "OPERAND2": [
+              1,
+              [
+                10,
+                "39"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b49": {
+          "opcode": "kubohiroyastructureddata_lengthAtPath",
+          "next": null,
+          "parent": "b48",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "keys"
+              ]
+            ],
+            "PATH": [
+              1,
+              [
+                10,
+                "$"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b50": {
+          "opcode": "kubohiroyaturbowarphttpserver_setHttpStatus",
+          "next": "b51",
+          "parent": "b47",
+          "inputs": {
+            "STATUS": [
+              1,
+              [
+                10,
+                "409"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b51": {
+          "opcode": "kubohiroyaturbowarphttpserver_respondWithText",
+          "next": "b52",
+          "parent": "b50",
+          "inputs": {
+            "BODY": [
+              1,
+              [
+                10,
+                "投稿がいっぱいです。"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b52": {
+          "opcode": "control_stop",
+          "next": null,
+          "parent": "b51",
+          "inputs": {},
+          "fields": {
+            "STOP_OPTION": [
+              "this script",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b53": {
+          "opcode": "kubohiroyakvs_setValue",
+          "next": "b60",
+          "parent": "b47",
+          "inputs": {
+            "NAMESPACE": [
+              1,
+              [
+                10,
+                "posts"
+              ]
+            ],
+            "KEY": [
+              3,
+              "b54",
+              [
+                10,
+                ""
+              ]
+            ],
+            "VALUE": [
+              3,
+              "b59",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b54": {
+          "opcode": "operator_join",
+          "next": null,
+          "parent": "b53",
+          "inputs": {
+            "STRING1": [
+              3,
+              "b55",
+              [
+                10,
+                ""
+              ]
+            ],
+            "STRING2": [
+              3,
+              "b58",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b55": {
+          "opcode": "operator_join",
+          "next": null,
+          "parent": "b54",
+          "inputs": {
+            "STRING1": [
+              3,
+              "b56",
+              [
+                10,
+                ""
+              ]
+            ],
+            "STRING2": [
+              1,
+              [
+                10,
+                "-"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b56": {
+          "opcode": "operator_add",
+          "next": null,
+          "parent": "b55",
+          "inputs": {
+            "NUM1": [
+              1,
+              [
+                10,
+                "100000"
+              ]
+            ],
+            "NUM2": [
+              3,
+              "b57",
+              [
+                10,
+                ""
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b57": {
+          "opcode": "sensing_dayssince2000",
+          "next": null,
+          "parent": "b56",
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b58": {
+          "opcode": "kubohiroyaturbowarphttpserver_currentRequestId",
+          "next": null,
+          "parent": "b54",
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b59": {
+          "opcode": "kubohiroyastructureddata_toJson",
+          "next": null,
+          "parent": "b53",
+          "inputs": {
+            "NAME": [
+              1,
+              [
+                10,
+                "post"
+              ]
+            ]
+          },
+          "fields": {
+            "ON_ERROR": [
+              "continue",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": false
+        },
+        "b60": {
+          "opcode": "kubohiroyaturbowarphttpserver_setHttpStatus",
+          "next": "b61",
+          "parent": "b53",
+          "inputs": {
+            "STATUS": [
+              1,
+              [
+                10,
+                "201"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "b61": {
+          "opcode": "kubohiroyaturbowarphttpserver_respondWithText",
+          "next": null,
+          "parent": "b60",
+          "inputs": {
+            "BODY": [
+              1,
+              [
+                10,
+                "投稿しました。"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "h32": {
+          "opcode": "kubohiroyaturbowarphttpserver_whenHttpRouteRequested",
+          "next": "b33",
+          "parent": null,
+          "inputs": {
+            "PATH": [
+              1,
+              [
+                10,
+                "/posts"
+              ]
+            ]
+          },
+          "fields": {
+            "METHOD": [
+              "POST",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": true,
+          "x": 0,
+          "y": 750
+        },
+        "flag": {
+          "opcode": "event_whenflagclicked",
+          "next": "url",
+          "parent": null,
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": true,
+          "x": 0,
+          "y": 0
+        },
+        "url": {
+          "opcode": "kubohiroyaturbowarphttpserver_setServerUrl",
+          "next": "connect",
+          "parent": "flag",
+          "inputs": {
+            "URL": [
+              1,
+              [
+                10,
+                "ws://127.0.0.1:8787/ws"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "connect": {
+          "opcode": "kubohiroyaturbowarphttpserver_connect",
+          "next": null,
+          "parent": "url",
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "key-x": {
+          "opcode": "event_whenkeypressed",
+          "next": "disconnect",
+          "parent": null,
+          "inputs": {},
+          "fields": {
+            "KEY_OPTION": [
+              "x",
+              null
+            ]
+          },
+          "shadow": false,
+          "topLevel": true,
+          "x": 500,
+          "y": 0
+        },
+        "disconnect": {
+          "opcode": "kubohiroyaturbowarphttpserver_disconnect",
+          "next": null,
+          "parent": "key-x",
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        }
+      },
+      "comments": {},
+      "currentCostume": 0,
+      "costumes": [
+        {
+          "name": "instructions",
+          "assetId": "",
+          "dataFormat": "svg",
+          "md5ext": "backdrop.svg",
+          "rotationCenterX": 240,
+          "rotationCenterY": 180
+        }
+      ],
+      "sounds": [],
+      "volume": 0,
+      "layerOrder": 0,
+      "tempo": 60,
+      "videoTransparency": 50,
+      "videoState": "off",
+      "textToSpeechLanguage": null
+    }
+  ],
+  "monitors": [],
+  "extensions": [
+    "kubohiroyaturbowarphttpserver"
+  ],
+  "meta": {
+    "semver": "3.0.0",
+    "vm": "0.2.0",
+    "agent": "Message board sample"
+  }
+}

@@ -21,6 +21,12 @@ Requires Node.js 24+ and this repository CLI bridge with dependencies installed.
 This demo receives requests with the `when HTTP request received` hat and answers with `respond with text`. In the extension up to 0.11.0 the hat did not run and requests timed out (504).
 
 
+### Message board
+
+Post messages and list them. Run it locally, then publish the same blocks to Cloudflare Workers ([steps, in Japanese](samples/README.md#message-board)).
+
+[TurboWarp Plus Editor — open demo](https://kubohiroya.github.io/turbowarp-plus-editor/editor.html?lang=en&project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-http-server%2Fsamples%2Fmessage-board.sb3) · [SB3 download](https://kubohiroya.github.io/turbowarp-http-server/samples/message-board.sb3)
+
 [Editable sources and rebuild instructions](samples/README.md)
 
 ## What it does

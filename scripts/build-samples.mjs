@@ -97,7 +97,7 @@ export async function buildSamples({check = false} = {}) {
       }
     }
     assert.ok(extensionBlocks > 0, 'Each sample must use this extension');
-    const dependencies = extension.dependencies ?? [];
+    const dependencies = sample.dependencies ?? [];
     project.extensions = [...dependencies.map(dep => dep.id), extension.id];
     // Embed the distributed file as is: TurboWarp Plus Editor compares its bytes with the npm release
     // and opens an official build without a question. Any added line would make it a different file.

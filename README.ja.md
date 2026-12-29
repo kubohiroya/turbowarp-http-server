@@ -25,6 +25,12 @@ repoをcloneし依存install後 `node dist/cli.js --host 127.0.0.1 --port 8787`�
 このデモは `when HTTP request received` hat で受け、`respond with text` で返します。0.11.0 以前の拡張では、この hat が動かず504になります。
 
 
+### 掲示板
+
+投稿と一覧のある掲示板です。手元で動かし、同じブロックを Cloudflare Workers に公開できます（[手順](samples/README.md#message-board)）。
+
+[TurboWarp Plus Editorで開く](https://kubohiroya.github.io/turbowarp-plus-editor/editor.html?lang=ja&project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-http-server%2Fsamples%2Fmessage-board.sb3) · [SB3をダウンロード](https://kubohiroya.github.io/turbowarp-http-server/samples/message-board.sb3)
+
 [編集・再生成手順](samples/README.md)
 
 ## できること

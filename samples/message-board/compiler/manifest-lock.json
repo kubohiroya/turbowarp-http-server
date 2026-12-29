@@ -1,0 +1,27 @@
+{
+  "lockVersion": 1,
+  "extensions": [
+    {
+      "extensionId": "kubohiroyakvs",
+      "packageName": "@kubohiroya/turbowarp-kvs",
+      "packageVersion": "0.7.3",
+      "manifestFormatVersion": 2,
+      "integrity": "sha256-J5lrwrYlhftOXRE9bwaGvKzBtxYtRy5kYujV68tz39Q=",
+      "source": {
+        "kind": "local",
+        "path": "kvs.json"
+      }
+    },
+    {
+      "extensionId": "kubohiroyastructureddata",
+      "packageName": "@kubohiroya/turbowarp-structured-data",
+      "packageVersion": "0.18.1",
+      "manifestFormatVersion": 2,
+      "integrity": "sha256-+ZciChMOSlAW6R8levUa31NGBuOpkYQ+I3rd6AQAqyY=",
+      "source": {
+        "kind": "local",
+        "path": "structured-data.json"
+      }
+    }
+  ]
+}
