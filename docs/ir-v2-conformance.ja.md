@@ -44,7 +44,7 @@ record IDはtest adapterが`record-0001`から決定的に採番します。cloc
 - Structured Data: immutable path更新、Unicode code point順serialize、nested iteration、安定422 error
 - Structured Data named values: turbowarp-structured-dataのsemantic-parity fixture（commit `6bbb908`から取り込み）をfrontendからgenerated coreまで実行するtestと、公開ブラウザ版と同じblock列の結果を比べるtest（[Structured Data lowering](structured-data-lowering.ja.md#検証)）
 - Binary: file-backed put/get/delete、stream size limit、consume-once/error contract
-- Structured Data 0.18.0: 配列を編集するblockと、失敗時の`continue`・`stop`を、公開ブラウザ版と同じblock列で比べるtest
+- Structured Data 0.18.1: 配列を編集するblockと、失敗時の`continue`・`stop`を、公開ブラウザ版と同じblock列で比べるtest
 - Named body: fake Structured Data／Asset Manager provider、JSON／raw response、HEAD metadata
 - direct IR／TurboWarp frontend: status／header／bodyのobservable parity
 - Target: Cloudflare／Firebase adapterのdeterministic artifact、manifest、TypeScript typecheck、任意のlocal runtime smoke test
