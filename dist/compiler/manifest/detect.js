@@ -4,22 +4,24 @@ import { PUBLISHED_EXTENSIONS, PUBLISHED_MANIFESTS } from './published-extension
 import { buildCompilerOpcodeRegistry } from './registry.js';
 /**
  * Makes the manifest lock of a project from the extensions saved in it. A release counts only when
- * the embedded script has the same bytes, or the address names the exact version. Nothing is
+ * the script has the same bytes, or the address names the exact version. Nothing is
  * downloaded, and an unknown version is never taken for a similar one.
  */
 export async function detectProjectExtensions(project) {
     const urls = record(record(project).extensionURLs);
+    const pinned = pinnedScripts(project);
     const resolved = [];
     const unknown = [];
     for (const extension of PUBLISHED_EXTENSIONS) {
         const { extensionId, packageName } = extension;
-        if (!Object.hasOwn(urls, extensionId)) {
+        const pin = pinned.get(extensionId);
+        if (pin === undefined && !Object.hasOwn(urls, extensionId)) {
             if (usesExtension(project, extensionId)) {
                 unknown.push({ extensionId, reason: 'the project does not say where the extension came from' });
             }
             continue;
         }
-        const release = await findRelease(extension, urls[extensionId]);
+        const release = pin === undefined ? await findRelease(extension, urls[extensionId]) : findScript(extension, pin);
         if (typeof release === 'string') {
             unknown.push({ extensionId, reason: release });
             continue;
@@ -54,10 +56,7 @@ async function findRelease(extension, url) {
         const script = decodeDataUrl(url);
         if (script === undefined)
             return 'the embedded extension cannot be read';
-        const hash = hex(await sha256(script));
-        // Releases with the same script behave the same; the newest one names it.
-        return ([...extension.releases].reverse().find(({ scripts }) => Object.values(scripts).includes(hash)) ??
-            'the embedded extension is not a release that this compiler was checked against');
+        return findScript(extension, hex(await sha256(script)));
     }
     const address = readPackageAddress(url);
     if (address?.packageName !== extension.packageName) {
@@ -67,6 +66,20 @@ async function findRelease(extension, url) {
     if (release === undefined)
         return `this compiler was not checked against version ${address.version}`;
     return Object.hasOwn(release.scripts, address.file) ? release : 'the address is not that of the extension script';
+}
+function findScript(extension, hash) {
+    // Releases with the same script behave the same; the newest one names it.
+    return ([...extension.releases].reverse().find(({ scripts }) => Object.values(scripts).includes(hash)) ??
+        'its script is not a release that this compiler was checked against');
+}
+/**
+ * TurboWarp Plus Editor records an extension from its catalog under `turboWarpPlus`, not in
+ * extensionURLs. It runs the script only when the bytes have the SHA-256 recorded there.
+ */
+function pinnedScripts(project) {
+    const { extensions } = record(record(project).turboWarpPlus);
+    const entries = (Array.isArray(extensions) ? extensions : []).map(record);
+    return new Map(entries.map(({ id, sha256: hash }) => [String(id), String(hash)]));
 }
 /** jsDelivr and unpkg serve the files of an npm release unchanged under its exact version. */
 function readPackageAddress(url) {

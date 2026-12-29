@@ -50,11 +50,12 @@ local sourceはabsolute path、lock directory外への`..`、symlink component�
 
 ## Lockの自動作成
 
-`--manifest-lock`がなければ、`detectProjectExtensions`がprojectの`extensionURLs`からlockを作ります。対象は、loweringを確認済みのKVSとStructured Dataの公開版（`src/compiler/manifest/published-extensions.ts`）です。
+`--manifest-lock`がなければ、`detectProjectExtensions`がprojectの`extensionURLs`と`turboWarpPlus`からlockを作ります。対象は、loweringを確認済みのKVSとStructured Dataの公開版（`src/compiler/manifest/published-extensions.ts`）です。
 
 | 保存された形 | 版の決め方 |
 | --- | --- |
 | `data:` URL | scriptのSHA-256が公開版と一致する。同じbytesの版が複数あれば、新しい方の番号を使う |
+| Plus Editorのカタログから追加した拡張（`turboWarpPlus.extensions`） | 記録されたSHA-256が公開版と一致する |
 | jsDelivr、unpkgのURL | URLに書かれたexact version |
 | その他 | 決めない |
 

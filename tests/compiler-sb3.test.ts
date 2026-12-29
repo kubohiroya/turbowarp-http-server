@@ -147,6 +147,22 @@ describe('detectProjectExtensions', () => {
     expect(await versions({[KVS]: KVS_URL.replace('cdn.jsdelivr.net/npm', 'unpkg.com')})).toEqual([`${KVS}@0.7.2`]);
   });
 
+  it('recognizes an extension that TurboWarp Plus Editor added from its catalog', async () => {
+    const script = await readFile('samples/dependencies/kvs.js');
+    const saved = (sha256: string): object => ({
+      ...project({}),
+      turboWarpPlus: {
+        schemaVersion: 1,
+        extensions: [{id: KVS, source: {type: 'remote-cacheable', url: KVS_URL}, execution: 'unsandboxed', sha256, capabilities: [], dependencies: []}]
+      }
+    });
+    const known = await detectProjectExtensions(saved(createHash('sha256').update(script).digest('hex')));
+    expect(known.lock.extensions).toMatchObject([{extensionId: KVS, packageVersion: '0.7.3'}]);
+    // The hash decides, not the address.
+    const changed = await detectProjectExtensions(saved('0'.repeat(64)));
+    expect(changed.unknown.map(({extensionId}) => extensionId)).toEqual([KVS]);
+  });
+
   it.each([
     ['a changed script', dataUrl('// changed')],
     ['a broken data address', 'data:application/javascript,%'],
