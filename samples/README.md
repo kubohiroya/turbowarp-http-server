@@ -17,7 +17,7 @@ Node.js 24以上とこのrepoのCLI bridge（依存hono/@hono/node-server/wsをi
 自動検証は無音（browser `--mute-audio`）で実施し、音声再生・カメラ・外部サービスを自動起動しません。
 
 
-既知の制約: 検証した既存distでは `when HTTP request received` hat経路でhandlerが開始せず504となりました。このデモは緑旗の待機ループから `current request ID` をポーリングし、未処理リクエストに `respond with text` で返します。hat経路の修正・検証は本PRの対象外です。
+このデモは `when HTTP request received` hat で受け、`respond with text` で返します。0.11.0 以前の拡張では、この hat が動かず504になります。
 
 ## 編集と再生成
 

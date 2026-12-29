@@ -111,7 +111,7 @@
         },
         "b6": {
           "opcode": "data_setvariableto",
-          "next": "keep-running",
+          "next": null,
           "parent": "b5",
           "inputs": {
             "VALUE": [
@@ -267,7 +267,7 @@
         "b17": {
           "opcode": "data_setvariableto",
           "next": "b18",
-          "parent": "has-request",
+          "parent": "when-request",
           "inputs": {
             "VALUE": [
               2,
@@ -380,37 +380,6 @@
           "x": 860,
           "y": 330
         },
-        "keep-running": {
-          "opcode": "control_forever",
-          "next": null,
-          "parent": "b6",
-          "inputs": {
-            "SUBSTACK": [
-              2,
-              "has-request"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "idle-wait": {
-          "opcode": "control_wait",
-          "next": null,
-          "parent": "has-request",
-          "inputs": {
-            "DURATION": [
-              1,
-              [
-                5,
-                "0.2"
-              ]
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
         "stop-all": {
           "opcode": "control_stop",
           "next": null,
@@ -425,67 +394,16 @@
           "shadow": false,
           "topLevel": false
         },
-        "has-request": {
-          "opcode": "control_if",
-          "next": "idle-wait",
-          "parent": "keep-running",
-          "inputs": {
-            "CONDITION": [
-              2,
-              "not-empty"
-            ],
-            "SUBSTACK": [
-              2,
-              "b17"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "not-empty": {
-          "opcode": "operator_not",
-          "next": null,
-          "parent": "has-request",
-          "inputs": {
-            "OPERAND": [
-              2,
-              "request-empty"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "request-empty": {
-          "opcode": "operator_equals",
-          "next": null,
-          "parent": "not-empty",
-          "inputs": {
-            "OPERAND1": [
-              2,
-              "read-id"
-            ],
-            "OPERAND2": [
-              1,
-              [
-                10,
-                ""
-              ]
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "read-id": {
-          "opcode": "kubohiroyaturbowarphttpserver_currentRequestId",
-          "next": null,
-          "parent": "request-empty",
+        "when-request": {
+          "opcode": "kubohiroyaturbowarphttpserver_whenHttpRequestReceived",
+          "next": "b17",
+          "parent": null,
           "inputs": {},
           "fields": {},
           "shadow": false,
-          "topLevel": false
+          "topLevel": true,
+          "x": 580,
+          "y": 90
         }
       },
       "comments": {},
