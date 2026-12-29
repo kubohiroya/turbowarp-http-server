@@ -84,13 +84,13 @@ function project(extensionURLs: Record<string, unknown>, onServer = true): objec
 describe('readSb3Project', () => {
   const files = {'a.svg': '<svg/>', 'project.json': '{"名前":"猫"}'};
 
-  it('reads a compressed project, also behind other files and before a comment', () => {
-    expect(readSb3Project(zip(files))).toBe(files['project.json']);
-    expect(readSb3Project(zip(files, {comment: 'saved by an editor'}))).toBe(files['project.json']);
+  it('reads a compressed project, also behind other files and before a comment', async () => {
+    expect(await readSb3Project(zip(files))).toBe(files['project.json']);
+    expect(await readSb3Project(zip(files, {comment: 'saved by an editor'}))).toBe(files['project.json']);
   });
 
   it('reads the committed samples, which are stored without compression', async () => {
-    const json = JSON.parse(readSb3Project(await readFile('samples/message-board.sb3'))) as {extensionURLs: object};
+    const json = JSON.parse(await readSb3Project(await readFile('samples/message-board.sb3'))) as {extensionURLs: object};
     expect(Object.keys(json.extensionURLs)).toContain(DATA);
   });
 
@@ -103,18 +103,18 @@ describe('readSb3Project', () => {
     ['a project larger than it claims', zip(files, {size: 3}), /damaged/u],
     ['a project smaller than it claims', zip(files, {size: 300}), /damaged/u],
     ['an archive cut at the start', zip(files).subarray(20), /damaged/u]
-  ])('stops at %s', (_name, bytes, message) => {
-    expect(() => readSb3Project(bytes)).toThrow(message);
+  ])('stops at %s', async (_name, bytes, message) => {
+    await expect(readSb3Project(bytes)).rejects.toThrow(message);
   });
 
-  it('stops at a project over the limit without expanding it', () => {
-    expect(() => readSb3Project(zip({'project.json': 'x'.repeat(2_000)}), 1_000)).toThrow(/limit is 1000/u);
+  it('stops at a project over the limit without expanding it', async () => {
+    await expect(readSb3Project(zip({'project.json': 'x'.repeat(2_000)}), 1_000)).rejects.toThrow(/limit is 1000/u);
   });
 });
 
 describe('detectProjectExtensions', () => {
-  const versions = (urls: Record<string, unknown>): string[] =>
-    detectProjectExtensions(project(urls)).lock.extensions.map(({extensionId, packageVersion}) => `${extensionId}@${packageVersion}`);
+  const versions = async (urls: Record<string, unknown>): Promise<string[]> =>
+    (await detectProjectExtensions(project(urls))).lock.extensions.map(({extensionId, packageVersion}) => `${extensionId}@${packageVersion}`);
 
   it('knows every version that the lowering was checked against, with a manifest that it accepts', () => {
     expect(PUBLISHED_EXTENSIONS.map(({releases}) => releases.map(({version}) => version))).toEqual([
@@ -141,10 +141,10 @@ describe('detectProjectExtensions', () => {
 
   it('recognizes an embedded script by its bytes, and an address by its version', async () => {
     const kvs = await readFile('samples/dependencies/kvs.js', 'utf8');
-    expect(versions({[KVS]: dataUrl(kvs)})).toEqual([`${KVS}@0.7.3`]);
-    expect(versions({[KVS]: `data:application/javascript,${encodeURIComponent(kvs)}`})).toEqual([`${KVS}@0.7.3`]);
-    expect(versions({[KVS]: KVS_URL})).toEqual([`${KVS}@0.7.2`]);
-    expect(versions({[KVS]: KVS_URL.replace('cdn.jsdelivr.net/npm', 'unpkg.com')})).toEqual([`${KVS}@0.7.2`]);
+    expect(await versions({[KVS]: dataUrl(kvs)})).toEqual([`${KVS}@0.7.3`]);
+    expect(await versions({[KVS]: `data:application/javascript,${encodeURIComponent(kvs)}`})).toEqual([`${KVS}@0.7.3`]);
+    expect(await versions({[KVS]: KVS_URL})).toEqual([`${KVS}@0.7.2`]);
+    expect(await versions({[KVS]: KVS_URL.replace('cdn.jsdelivr.net/npm', 'unpkg.com')})).toEqual([`${KVS}@0.7.2`]);
   });
 
   it.each([
@@ -158,8 +158,8 @@ describe('detectProjectExtensions', () => {
     ['another file', KVS_URL.replace('kvs.js', 'other.js')],
     ['no text', 7],
     ['no address', undefined]
-  ])('does not guess the version from %s', (_name, url) => {
-    const detected = detectProjectExtensions(project(url === undefined ? {} : {[KVS]: url}));
+  ])('does not guess the version from %s', async (_name, url) => {
+    const detected = await detectProjectExtensions(project(url === undefined ? {} : {[KVS]: url}));
     expect(detected.lock.extensions).toEqual([]);
     expect(detected.unknown.map(({extensionId}) => extensionId)).toEqual([KVS]);
   });

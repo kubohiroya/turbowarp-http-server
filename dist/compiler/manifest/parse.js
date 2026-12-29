@@ -192,7 +192,7 @@ function parseStrictJson(text, maxDepth) {
     }
 }
 function assertByteLimit(text, maxBytes, label) {
-    const bytes = Buffer.byteLength(text, 'utf8');
+    const bytes = new TextEncoder().encode(text).length;
     if (bytes > maxBytes) {
         throw new CompilerManifestError('TW2_MANIFEST_TOO_LARGE', `${label} is ${bytes} bytes; limit is ${maxBytes}.`);
     }

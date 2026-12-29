@@ -114,8 +114,8 @@ async function startInVm(): Promise<Send> {
 }
 
 async function startConverted(): Promise<Send> {
-  const project = JSON.parse(readSb3Project(await readFile(`${SAMPLE}.sb3`))) as unknown;
-  const compiled = compileTurboWarpProjectV2(project, detectProjectExtensions(project).registry);
+  const project = JSON.parse(await readSb3Project(await readFile(`${SAMPLE}.sb3`))) as unknown;
+  const compiled = compileTurboWarpProjectV2(project, (await detectProjectExtensions(project)).registry);
   expect(compiled.diagnostics).toEqual([]);
   expect(compiled.warnings).toEqual([]);
   expect(validateDeployIrV2Subset(compiled.ir)).toEqual([]);

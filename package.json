@@ -30,6 +30,13 @@
     "turbowarp-http-digest": "dist/digest-cli.js",
     "turbowarp-http-server": "dist/cli.js"
   },
+  "exports": {
+    "./compiler": {
+      "types": "./dist/compiler/compile.d.ts",
+      "default": "./dist/compiler/compile.js"
+    },
+    "./*": "./*"
+  },
   "files": [
     "assets/",
     "dist/",

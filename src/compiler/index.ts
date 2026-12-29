@@ -1,22 +1,21 @@
 import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {dirname, extname, join, resolve} from 'node:path';
-import {compileTurboWarpProjectV2} from './turbowarp-v2.js';
-import {detectProjectExtensions, type DetectedExtensions} from './manifest/detect.js';
+import {compileProject, formatDiagnostic, type AnyCompilerDiagnostic} from './compile.js';
 import {resolveCompilerManifestLock} from './manifest/resolve.js';
-import type {CompilerManifestLock, CompilerOpcodeRegistry} from './manifest/types.js';
+import type {CompilerManifestLock} from './manifest/types.js';
 import {readSb3Project} from './sb3.js';
-import {parseDeployIrV2Json, type CompilerDiagnosticV2, type DeployIrV2} from './ir-v2/index.js';
-import {compileDeployIrV2, type PipelineDiagnostic} from './pipeline/index.js';
+import {parseDeployIrV2Json, type DeployIrV2} from './ir-v2/index.js';
+import {compileDeployIrV2, type CompileDeployIrV2Options, type GeneratedProject} from './pipeline/index.js';
 
 export * from './feature-flags.js';
 export * from './adapters/index.js';
 export * from './binary/index.js';
+export * from './compile.js';
 export * from './ir-v2/index.js';
 export * from './manifest/index.js';
 export * from './named-body/index.js';
 export * from './pipeline/index.js';
 export * from './runtime/index.js';
-export {readSb3Project, Sb3Error} from './sb3.js';
 export * from './structured-data/index.js';
 export * from './turbowarp-v2.js';
 export * from './validator/index.js';
@@ -39,7 +38,7 @@ export interface CompileOptions {
 
 export interface CompilerOutput {
   ir: DeployIrV2;
-  diagnostics: Array<CompilerDiagnosticV2 | PipelineDiagnostic>;
+  diagnostics: AnyCompilerDiagnostic[];
   files: string[];
   /** The extension versions that the blocks were read with. Absent for IR input. */
   lock?: CompilerManifestLock;
@@ -52,62 +51,56 @@ export async function compileToDirectory(options: CompileOptions): Promise<Compi
     throw new Error('manifestLock requires TurboWarp JSON input.');
   }
   const inputPath = resolve(options.input);
-  const outputPath = resolve(options.output);
-  const source = isSb3 ? readSb3Project(await readFile(inputPath)) : await readFile(inputPath, 'utf8');
-  const project = options.format === 'ir' ? undefined : (JSON.parse(source) as unknown);
-  const extensions = options.format === 'ir' ? undefined : await projectExtensions(project, options.manifestLock);
-  const frontend =
-    options.format === 'ir'
-      ? {ir: parseDeployIrV2Json(source), diagnostics: [], warnings: []}
-      : compileTurboWarpProjectV2(project, extensions?.registry);
-  const frontendErrors = [
-    ...unknownExtensionErrors(extensions?.unknown ?? [], frontend.diagnostics),
-    ...frontend.diagnostics.filter(({severity}) => severity === 'error')
-  ];
-  if (frontendErrors.length > 0) throw new CompilerDiagnosticsError(frontendErrors);
-  const ir = options.name === undefined ? frontend.ir : {...frontend.ir, name: options.name};
+  const source = isSb3 ? await readSb3Project(await readFile(inputPath)) : await readFile(inputPath, 'utf8');
   const targetConfig =
     options.targetConfig === undefined
       ? undefined
       : (JSON.parse(await readFile(resolve(options.targetConfig), 'utf8')) as unknown);
-  const result = compileDeployIrV2(ir, {
+  const pipeline = {
     target: options.target,
     targetConfig,
     featureFlags: {namedResponseBody: options.namedResponseBody === true}
-  });
-  if (!result.ok) throw new CompilerDiagnosticsError(result.diagnostics);
-  await writeGeneratedFiles(outputPath, result.files, options.force === true);
-  return {
-    ir,
-    diagnostics: [...frontend.diagnostics, ...frontend.warnings],
-    files: Object.keys(result.files).sort(),
-    ...(extensions === undefined ? {} : {lock: extensions.lock})
   };
+  const {files, ...output} =
+    options.format === 'ir' ? compileIr(source, options.name, pipeline) : await compileSource(source, options, pipeline);
+  await writeGeneratedFiles(resolve(options.output), files, options.force === true);
+  return {...output, files: Object.keys(files).sort()};
 }
 
-async function projectExtensions(
-  project: unknown,
-  manifestLock: string | undefined
-): Promise<{lock: CompilerManifestLock; registry: CompilerOpcodeRegistry; unknown: DetectedExtensions['unknown']}> {
-  if (manifestLock === undefined) return detectProjectExtensions(project);
-  const {lock, registry} = await resolveCompilerManifestLock(manifestLock);
-  return {lock, registry, unknown: []};
+type GeneratedOutput = Omit<CompilerOutput, 'files'> & {files: GeneratedProject};
+
+function compileIr(source: string, name: string | undefined, pipeline: CompileDeployIrV2Options): GeneratedOutput {
+  const parsed = parseDeployIrV2Json(source);
+  const ir = name === undefined ? parsed : {...parsed, name};
+  const result = compileDeployIrV2(ir, pipeline);
+  if (!result.ok) throw new CompilerDiagnosticsError(result.diagnostics);
+  return {ir, diagnostics: [], files: result.files};
 }
 
-/** Says why the blocks of an extension stopped the conversion. Blocks that only the browser runs do not. */
-function unknownExtensionErrors(
-  unknown: DetectedExtensions['unknown'],
-  diagnostics: readonly CompilerDiagnosticV2[]
-): CompilerDiagnosticV2[] {
-  return unknown
-    .filter(({extensionId}) => diagnostics.some(({message}) => message.includes(`${extensionId}_`)))
-    .map(({extensionId, reason}) => ({
-      severity: 'error',
-      code: 'TW2_EXTENSION_VERSION_UNKNOWN',
-      message:
-        `The version of the extension ${extensionId} is unknown: ${reason}. ` +
-        'Add the extension again from the TurboWarp Plus catalog, update turbowarp-http-server, or pass --manifest-lock.'
-    }));
+async function compileSource(
+  source: string,
+  {name, manifestLock}: CompileOptions,
+  pipeline: CompileDeployIrV2Options
+): Promise<GeneratedOutput> {
+  const locked = manifestLock === undefined ? undefined : await resolveCompilerManifestLock(manifestLock);
+  const result = await compileProject(JSON.parse(source) as unknown, {
+    ...pipeline,
+    ...(name === undefined ? {} : {name}),
+    ...(locked === undefined ? {} : {extensions: {...locked, unknown: []}})
+  });
+  if (!result.ok) throw new CompilerDiagnosticsError(result.diagnostics.filter(isError).map(mentionLockOption));
+  const {ir, diagnostics, files, lock} = result;
+  return {ir, diagnostics, files, lock};
+}
+
+function isError({severity}: AnyCompilerDiagnostic): boolean {
+  return severity === 'error';
+}
+
+/** Only the command line can take a lock file. */
+function mentionLockOption<T extends AnyCompilerDiagnostic>(diagnostic: T): T {
+  if (diagnostic.code !== 'TW2_EXTENSION_VERSION_UNKNOWN') return diagnostic;
+  return {...diagnostic, message: `${diagnostic.message} A lock file can name it with --manifest-lock.`};
 }
 
 async function writeGeneratedFiles(
@@ -127,27 +120,9 @@ async function writeGeneratedFiles(
   }
 }
 
-type AnyCompilerDiagnostic = CompilerDiagnosticV2 | PipelineDiagnostic;
-
 export class CompilerDiagnosticsError extends Error {
   public constructor(public readonly diagnostics: AnyCompilerDiagnostic[]) {
     super(diagnostics.map(formatDiagnostic).join('\n'));
     this.name = 'CompilerDiagnosticsError';
   }
-}
-
-export function formatDiagnostic(diagnostic: AnyCompilerDiagnostic): string {
-  const location = diagnosticLocation(diagnostic);
-  return `[${diagnostic.code}]${location ? ` ${location}` : ''} ${diagnostic.message}`;
-}
-
-function diagnosticLocation(diagnostic: AnyCompilerDiagnostic): string {
-  if ('reason' in diagnostic) {
-    return [diagnostic.targetId, diagnostic.routeId, diagnostic.sourceRef?.blockId].filter(Boolean).join(':');
-  }
-  if (diagnostic.code.startsWith('TW2_')) {
-    const sourceRef = (diagnostic as CompilerDiagnosticV2).sourceRef;
-    return [sourceRef?.targetName, sourceRef?.blockId].filter(Boolean).join(':');
-  }
-  return '';
 }

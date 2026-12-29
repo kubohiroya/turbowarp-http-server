@@ -19,6 +19,26 @@ Deploy IR v2 JSON ─────── strict parser ────────�
 
 IRの型とserializationは[Deploy IR v2 基礎仕様](deploy-ir-v2.ja.md)、許可blockは[Server-executable subset](server-executable-subset.ja.md)、target境界は[Compiler／Platform pipeline](compiler-platform-pipeline.ja.md)を正本とする。
 
+## ブラウザーから使う
+
+editorなどは、`@kubohiroya/turbowarp-http-server/compiler`を読み込むと、開いている作品をその場で変換できる。CLIも同じ関数を使うため、結果は一致する。
+
+```ts
+import {compileProject, formatDiagnostic, readSb3Project} from '@kubohiroya/turbowarp-http-server/compiler';
+
+const project = JSON.parse(await readSb3Project(sb3Bytes)); // 開いている作品なら、そのproject.json
+const result = await compileProject(project, {target: 'cloudflare-workers', name: 'my-app'});
+if (result.ok) {
+  result.files; // {'src/index.ts': '…', …}
+} else {
+  result.diagnostics.map(formatDiagnostic); // blockに関わるものは、sourceRefがspriteとblockを示す
+}
+```
+
+- fileの読み書き、networkへの接続、公開は行わない。変換できないblockは例外ではなく`diagnostics`で返す。JSONとして読めない入力や壊れた`.sb3`は例外になる。
+- Web Cryptoを使うため、HTTPSまたは`localhost`のpageで動かす。`.sb3`の読み取りには`DecompressionStream`も使う。
+- 生成したfileの保存と公開は、呼び出し側が行う。
+
 ## CLI
 
 ```sh

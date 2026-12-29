@@ -1,14 +1,13 @@
-import { createHash } from 'node:crypto';
+import { base64, hex, sha256 } from './digest.js';
 import { parseCompilerExtensionManifestJson } from './parse.js';
 import { PUBLISHED_EXTENSIONS, PUBLISHED_MANIFESTS } from './published-extensions.js';
 import { buildCompilerOpcodeRegistry } from './registry.js';
-import { manifestIntegrity } from './resolve.js';
 /**
  * Makes the manifest lock of a project from the extensions saved in it. A release counts only when
  * the embedded script has the same bytes, or the address names the exact version. Nothing is
  * downloaded, and an unknown version is never taken for a similar one.
  */
-export function detectProjectExtensions(project) {
+export async function detectProjectExtensions(project) {
     const urls = record(record(project).extensionURLs);
     const resolved = [];
     const unknown = [];
@@ -20,14 +19,14 @@ export function detectProjectExtensions(project) {
             }
             continue;
         }
-        const release = findRelease(extension, urls[extensionId]);
+        const release = await findRelease(extension, urls[extensionId]);
         if (typeof release === 'string') {
             unknown.push({ extensionId, reason: release });
             continue;
         }
         const text = PUBLISHED_MANIFESTS[release.manifest];
         const manifest = parseCompilerExtensionManifestJson(text);
-        const integrity = manifestIntegrity(text);
+        const integrity = `sha256-${base64(await sha256(text))}`;
         resolved.push({
             lock: {
                 extensionId,
@@ -48,14 +47,14 @@ export function detectProjectExtensions(project) {
     };
 }
 /** The release, or why there is none. */
-function findRelease(extension, url) {
+async function findRelease(extension, url) {
     if (typeof url !== 'string')
         return 'the address of the extension is not text';
     if (url.startsWith('data:')) {
         const script = decodeDataUrl(url);
         if (script === undefined)
             return 'the embedded extension cannot be read';
-        const hash = createHash('sha256').update(script).digest('hex');
+        const hash = hex(await sha256(script));
         // Releases with the same script behave the same; the newest one names it.
         return ([...extension.releases].reverse().find(({ scripts }) => Object.values(scripts).includes(hash)) ??
             'the embedded extension is not a release that this compiler was checked against');
@@ -81,7 +80,9 @@ function decodeDataUrl(url) {
     const body = url.slice(comma + 1);
     try {
         const text = decodeURIComponent(body);
-        return Buffer.from(text, /;base64$/iu.test(url.slice(0, comma)) ? 'base64' : 'utf8');
+        if (!/;base64$/iu.test(url.slice(0, comma)))
+            return new TextEncoder().encode(text);
+        return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
     }
     catch {
         return undefined;
