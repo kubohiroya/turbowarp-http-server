@@ -14,4 +14,5 @@ export {
   type ResolveCompilerManifestOptions,
   type ResolvedCompilerManifestLock
 } from './resolve.js';
+export {detectProjectExtensions, type DetectedExtensions} from './detect.js';
 export * from './types.js';

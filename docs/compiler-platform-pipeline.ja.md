@@ -26,11 +26,11 @@ turbowarp-http-server compile \
 
 同じIRをFirebase Functionsへ生成する場合は`--target firebase-functions`へ切り替えます。target固有のbinding／環境変数名は`--target-config`で指定し、IRは変更しません。
 
-TurboWarp `project.json`と外部extensionをcompileする場合は、検証済みmanifest lockを明示します。
+TurboWarpの`.sb3`または`project.json`をcompileする場合、外部extensionの版は[作品に保存された拡張から見分けます](compiler-manifest-registry.ja.md#lockの自動作成)。版を明示するときは、検証済みmanifest lockを渡します。
 
 ```sh
 turbowarp-http-server compile \
-  --input project.json \
+  --input project.sb3 \
   --output generated-worker \
   --format turbowarp-json \
   --target cloudflare-workers \

@@ -22,14 +22,13 @@ IRの型とserializationは[Deploy IR v2 基礎仕様](deploy-ir-v2.ja.md)、許
 ## CLI
 
 ```sh
-# TurboWarp project.json
+# TurboWarpで保存した作品（project.jsonも可）
 turbowarp-http-server compile \
-  --input ./project.json \
+  --input ./my-app.sb3 \
   --output ./generated-worker \
   --name my-app \
   --format turbowarp-json \
-  --target cloudflare-workers \
-  --manifest-lock ./turbowarp-server.lock.json
+  --target cloudflare-workers
 
 # Deploy IR v2 JSON
 turbowarp-http-server compile \
@@ -41,7 +40,7 @@ turbowarp-http-server compile \
 
 `--name`はWorker名になり、D1は`<name>-db`、R2は`<name>-objects`になる。`project.json`は作品名を持たないため、省略時は`turbowarp-worker`とし、CLIが上書きの注意を表示する。同じ名前での再公開は同じWorkerの更新になる。IR入力でも指定でき、IRの`name`より優先する。Wranglerが受け付けない名前は`TW2_TARGET_NAME_INVALID`で停止し、自動では書き換えない。
 
-`--target`は必須であり、compilerはplatformを推測しない。`.sb3`の直接入力は対象外なので、TurboWarpから`project.json`を取り出して入力する。出力先が空でない場合は失敗し、置換する場合だけ`--force`を明示する。
+`--target`は必須であり、compilerはplatformを推測しない。`.sb3`からは`project.json`だけを読む。外部extensionの版は作品に保存された拡張から見分け、見分けられないときだけ[manifest lock](compiler-manifest-registry.ja.md)を`--manifest-lock`で渡す。出力先が空でない場合は失敗し、置換する場合だけ`--force`を明示する。
 
 ## 生成物
 

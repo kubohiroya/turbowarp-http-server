@@ -47,8 +47,7 @@ Node.js 24以上とこのrepoのCLI bridge（依存hono/@hono/node-server/wsをi
 
 ```bash
 node dist/cli.js compile \
-  --input samples/message-board/project.json \
-  --manifest-lock samples/message-board/compiler/manifest-lock.json \
+  --input samples/message-board.sb3 \
   --target cloudflare-workers \
   --name my-board \
   --output ./my-board
@@ -60,7 +59,7 @@ node dist/cli.js deploy --directory ./my-board --dry-run
 node dist/cli.js deploy --directory ./my-board
 ```
 
-自分で変えたSB3を使うときは、`unzip -p my-board.sb3 project.json > project.json`で取り出し、`--input`に渡します。公開する前に手元で試すには、`my-board`で`npx wrangler d1 migrations apply my-board-db --local`、`npx wrangler dev`の順に実行します。
+ブロックを変えたときは、保存したSB3を`--input`に渡します。公開する前に手元で試すには、`my-board`で`npx wrangler d1 migrations apply my-board-db --local`、`npx wrangler dev`の順に実行します。
 
 **この掲示板にはログインがありません。** addressを知っている人なら誰でも読み書きできます。投稿を消すブロックもないので、全部消すときは`my-board`で次を実行します。消した投稿は戻せません。
 
@@ -78,7 +77,7 @@ npx wrangler d1 execute my-board-db --remote --command "DELETE FROM kvs WHERE na
 
 各ディレクトリの`project.json`とSVGが編集元、`manifest.json` は配信/依存/確認条件です。Node.jsは`.nvmrc`を使用し `node scripts/build-samples.mjs`、`node scripts/build-samples.mjs --check`、`node --test scripts/verify-samples.mjs`、`node scripts/prepare-pages.mjs` で生成・検査します。ZIP日時/エントリー順は固定。SB3のJSは配布JSをそのまま使うため、TurboWarp Plus Editorでは確認画面なしに開きます。
 
-`dependencies/`は、npmで公開した`@kubohiroya/turbowarp-kvs`と`@kubohiroya/turbowarp-structured-data`（どちらもMPL-2.0）の配布JSです。版とchecksumは`manifest.json`に書きます。`message-board/compiler/`は、同じ版の変換用manifestとlockです。更新するときは両方を同じ版にそろえます。
+`dependencies/`は、npmで公開した`@kubohiroya/turbowarp-kvs`と`@kubohiroya/turbowarp-structured-data`（どちらもMPL-2.0）の配布JSです。版とchecksumは`manifest.json`に書きます。版を上げるときは、変換できる版かどうかを`src/compiler/manifest/published-extensions.ts`で確かめます。
 
 ## ロールバック
 
