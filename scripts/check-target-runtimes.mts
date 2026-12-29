@@ -4,9 +4,14 @@ import {mkdtemp, mkdir, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {promisify} from 'node:util';
-import {compileDeployIrV2, type DeployIrV2} from '../src/compiler/index.js';
+import {compileDeployIrV2, JSON_VALUE_TYPE_V2, type DeployIrV2, type ExpressionIrV2} from '../src/compiler/index.js';
 
 const execFileAsync = promisify(execFile);
+const STRUCTURED_REQUESTS: ReadonlyArray<readonly [body: string, status: number, expected: string]> = [
+  ['name: x\ncount: 1', 200, 'count: 1\nname: "x"'],
+  ['count: x', 422, '{"error":{"code":"SCHEMA_VALIDATION_FAILED"}}'],
+  ['[', 422, '{"error":{"code":"INVALID_YAML"}}']
+];
 const root = resolve('.');
 const binaries = {
   firebase: resolve('node_modules/.bin/firebase'),
@@ -37,6 +42,7 @@ for (const target of targets) {
 
 async function checkCloudflare(directory: string): Promise<void> {
   await symlink(resolve('node_modules'), join(directory, 'node_modules'));
+  await execute(binaries.tsc, ['--project', join(directory, 'tsconfig.json')], root);
   const environment = {
     ...process.env,
     CI: 'true',
@@ -138,6 +144,14 @@ async function exerciseRoutes(origin: string): Promise<void> {
   ) {
     throw new Error(`object route returned an invalid body: ${JSON.stringify(objectBody)}`);
   }
+
+  for (const [body, status, expected] of STRUCTURED_REQUESTS) {
+    const response = await fetch(`${origin}/structured`, {method: 'POST', body});
+    const received = await response.text();
+    if (response.status !== status || received !== expected) {
+      throw new Error(`structured route returned ${response.status} for ${JSON.stringify(body)}: ${received}`);
+    }
+  }
 }
 
 function runtimeClientSource(origin: string): string {
@@ -156,6 +170,13 @@ if (object.status !== 200) throw new Error('object route returned ' + object.sta
 const objectBody = await object.json();
 if (objectBody.namespace !== 'asset' || objectBody.key !== 'fixture.bin' || objectBody.size !== bytes.byteLength || typeof objectBody.revision !== 'string') {
   throw new Error('object route returned an invalid body: ' + JSON.stringify(objectBody));
+}
+for (const [body, status, expected] of ${JSON.stringify(STRUCTURED_REQUESTS)}) {
+  const response = await fetch(origin + '/structured', {method: 'POST', body});
+  const received = await response.text();
+  if (response.status !== status || received !== expected) {
+    throw new Error('structured route returned ' + response.status + ' for ' + JSON.stringify(body) + ': ' + received);
+  }
 }
 `;
 }
@@ -255,6 +276,8 @@ function fail(message: string): never {
 }
 
 function targetIr(): DeployIrV2 {
+  const text = (value: string): ExpressionIrV2 => ({kind: 'literal', valueType: 'string', value});
+  const schema = {id: text('smoke'), version: text('1.0.0')};
   return {
     version: 2,
     name: 'target-runtime',
@@ -285,6 +308,27 @@ function targetIr(): DeployIrV2 {
             result: {id: 'stored', type: {kind: 'value', valueType: 'binary-ref'}}
           },
           {kind: 'respond', format: 'json', body: {kind: 'binding', valueType: 'binary-ref', binding: 'stored'}}
+        ]
+      },
+      {
+        // Needs both packages that Structured Data brings into a generated project.
+        id: 'structured', method: 'POST', path: '/structured', auth: 'public',
+        body: [
+          {kind: 'schema-define', ...schema, text: text('{"type":"object","properties":{"count":{"type":"integer"}}}')},
+          {
+            kind: 'named-value-set', name: text('doc'), schema,
+            value: {
+              kind: 'structured-decode', valueType: JSON_VALUE_TYPE_V2, format: 'yaml',
+              text: {kind: 'request', valueType: 'string', source: 'body-text'}
+            }
+          },
+          {
+            kind: 'respond', format: 'text',
+            body: {
+              kind: 'yaml-stringify', valueType: 'string',
+              value: {kind: 'named-value', valueType: JSON_VALUE_TYPE_V2, name: text('doc')}
+            }
+          }
         ]
       }
     ]

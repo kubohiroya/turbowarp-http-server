@@ -1,6 +1,6 @@
 import type { JsonValue, PathSegmentV2 } from '../ir-v2/types.js';
 export declare const STRUCTURED_DATA_HTTP_STATUS = 422;
-export declare const STRUCTURED_DATA_RUNTIME_ERROR_CODES: readonly ["INVALID_JSON", "INVALID_NAME", "DATA_NOT_FOUND", "INVALID_PATH", "PATH_NOT_FOUND", "TYPE_MISMATCH", "INDEX_OUT_OF_RANGE", "ITERATION_LIMIT_EXCEEDED", "ITERATION_CONTEXT_REQUIRED", "PARSE_LIMIT_EXCEEDED"];
+export declare const STRUCTURED_DATA_RUNTIME_ERROR_CODES: readonly ["INVALID_JSON", "INVALID_YAML", "INVALID_NAME", "DATA_NOT_FOUND", "INVALID_PATH", "PATH_NOT_FOUND", "TYPE_MISMATCH", "INDEX_OUT_OF_RANGE", "ITERATION_LIMIT_EXCEEDED", "ITERATION_CONTEXT_REQUIRED", "PARSE_LIMIT_EXCEEDED", "INVALID_SCHEMA", "SCHEMA_NOT_FOUND", "SCHEMA_VALIDATION_FAILED"];
 /**
  * The limits `@kubohiroya/turbowarp-yaml-json`'s codec applies when Structured Data parses text. The
  * root value is at depth 0 and each nested value one deeper; every value counts toward the node limit,

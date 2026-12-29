@@ -57,8 +57,7 @@ export const KNOWN_SERVER_OPERATIONS: Readonly<Record<string, ServerOperationSig
     'storage-write',
     false
   ),
-  // Structured Data 0.11 to 0.18: every server-supported block of the published manifest. Phases 2
-  // (YAML) and 3 (schema) are listed so the whole manifest registers; their lowering still stops.
+  // Structured Data 0.11 to 0.18: every server-supported block of the published manifest.
   'structuredData.addSchemaProperty': signature(
     'addSchemaProperty',
     'COMMAND',

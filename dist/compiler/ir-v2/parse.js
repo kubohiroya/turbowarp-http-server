@@ -285,9 +285,9 @@ function parseStatement(value, location) {
     }
     if (kind === 'named-value-set') {
         exactKeys(statement, ['kind', 'name', 'value', 'schema', 'onFailure', 'sourceRef'], location);
-        const schema = statement.schema;
-        if (schema !== 'drop' && schema !== 'keep')
-            throw new Error(`${location}.schema must be drop or keep.`);
+        const schema = statement.schema === 'drop' || statement.schema === 'keep'
+            ? statement.schema
+            : parseSchemaReference(statement.schema, `${location}.schema`);
         return optional(optional({
             kind,
             name: parseExpression(statement.name, `${location}.name`),
@@ -298,6 +298,19 @@ function parseStatement(value, location) {
     if (kind === 'named-value-delete') {
         exactKeys(statement, ['kind', 'name', 'onFailure', 'sourceRef'], location);
         return optional(optional({ kind, name: parseExpression(statement.name, `${location}.name`) }, 'onFailure', failureMode(statement.onFailure, `${location}.onFailure`)), 'sourceRef', sourceRef);
+    }
+    if (kind === 'schema-define' ||
+        kind === 'schema-begin' ||
+        kind === 'schema-property' ||
+        kind === 'schema-commit' ||
+        kind === 'schema-delete') {
+        const inputs = SCHEMA_STATEMENT_INPUTS[kind];
+        exactKeys(statement, ['kind', ...inputs, 'onFailure', 'sourceRef'], location);
+        const parsed = {
+            kind,
+            ...Object.fromEntries(inputs.map((input) => [input, parseExpression(statement[input], `${location}.${input}`)]))
+        };
+        return optional(optional(parsed, 'onFailure', failureMode(statement.onFailure, `${location}.onFailure`)), 'sourceRef', sourceRef);
     }
     if (kind === 'respond') {
         exactKeys(statement, ['kind', 'format', 'body', 'sourceRef'], location);
@@ -576,16 +589,47 @@ function parseExpression(value, location) {
     if (kind === 'structured-decode') {
         exactKeys(expression, ['kind', 'valueType', 'format', 'text', 'sourceRef'], location);
         requireJsonValueType(expression.valueType, `${location}.valueType`);
-        if (expression.format !== 'json')
-            throw new Error(`${location}.format must be json.`);
-        return optional({ kind, valueType: JSON_VALUE_TYPE_V2, format: 'json', text: parseExpression(expression.text, `${location}.text`) }, 'sourceRef', sourceRef);
+        const format = expression.format;
+        if (format !== 'json' && format !== 'yaml')
+            throw new Error(`${location}.format must be json or yaml.`);
+        return optional({ kind, valueType: JSON_VALUE_TYPE_V2, format, text: parseExpression(expression.text, `${location}.text`) }, 'sourceRef', sourceRef);
     }
-    if (kind === 'json-scalar-text') {
+    if (kind === 'named-value-schema') {
+        exactKeys(expression, ['kind', 'valueType', 'name', 'sourceRef'], location);
+        requireValueType(expression.valueType, 'json-object', `${location}.valueType`);
+        return optional({ kind, valueType: 'json-object', name: parseExpression(expression.name, `${location}.name`) }, 'sourceRef', sourceRef);
+    }
+    if (kind === 'schema-exists') {
+        exactKeys(expression, ['kind', 'valueType', 'id', 'version', 'sourceRef'], location);
+        requireValueType(expression.valueType, 'boolean', `${location}.valueType`);
+        return optional({
+            kind,
+            valueType: 'boolean',
+            id: parseExpression(expression.id, `${location}.id`),
+            version: parseExpression(expression.version, `${location}.version`)
+        }, 'sourceRef', sourceRef);
+    }
+    if (kind === 'json-scalar-text' || kind === 'yaml-stringify') {
         exactKeys(expression, ['kind', 'valueType', 'value', 'sourceRef'], location);
         requireValueType(expression.valueType, 'string', `${location}.valueType`);
         return optional({ kind, valueType: 'string', value: parseExpression(expression.value, `${location}.value`) }, 'sourceRef', sourceRef);
     }
     throw new Error(`${location}.kind is unsupported: ${kind}`);
+}
+const SCHEMA_STATEMENT_INPUTS = {
+    'schema-define': ['id', 'version', 'text'],
+    'schema-begin': ['id', 'version', 'extra'],
+    'schema-property': ['property', 'type', 'required'],
+    'schema-commit': [],
+    'schema-delete': ['id', 'version']
+};
+function parseSchemaReference(value, location) {
+    const reference = object(value, `${location}, unless it is drop or keep,`);
+    exactKeys(reference, ['id', 'version'], location);
+    return {
+        id: parseExpression(reference.id, `${location}.id`),
+        version: parseExpression(reference.version, `${location}.version`)
+    };
 }
 function parseBinding(value, location) {
     const binding = object(value, location);

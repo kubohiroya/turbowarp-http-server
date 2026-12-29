@@ -485,7 +485,7 @@
           "properties": {
             "kind": {"const": "structured-decode"},
             "valueType": {"$ref": "#/$defs/jsonValueType"},
-            "format": {"const": "json"},
+            "format": {"enum": ["json", "yaml"]},
             "text": {"$ref": "#/$defs/expression"},
             "sourceRef": {"$ref": "#/$defs/sourceRef"}
           }
@@ -495,9 +495,32 @@
           "additionalProperties": false,
           "required": ["kind", "valueType", "value"],
           "properties": {
-            "kind": {"const": "json-scalar-text"},
+            "kind": {"enum": ["json-scalar-text", "yaml-stringify"]},
             "valueType": {"const": "string"},
             "value": {"$ref": "#/$defs/expression"},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "name"],
+          "properties": {
+            "kind": {"const": "named-value-schema"},
+            "valueType": {"const": "json-object"},
+            "name": {"$ref": "#/$defs/expression"},
+            "sourceRef": {"$ref": "#/$defs/sourceRef"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "valueType", "id", "version"],
+          "properties": {
+            "kind": {"const": "schema-exists"},
+            "valueType": {"const": "boolean"},
+            "id": {"$ref": "#/$defs/expression"},
+            "version": {"$ref": "#/$defs/expression"},
             "sourceRef": {"$ref": "#/$defs/sourceRef"}
           }
         },
@@ -626,6 +649,11 @@
         {"$ref": "#/$defs/jsonForEach"},
         {"$ref": "#/$defs/namedValueSet"},
         {"$ref": "#/$defs/namedValueDelete"},
+        {"$ref": "#/$defs/schemaDefine"},
+        {"$ref": "#/$defs/schemaBegin"},
+        {"$ref": "#/$defs/schemaProperty"},
+        {"$ref": "#/$defs/schemaCommit"},
+        {"$ref": "#/$defs/schemaDelete"},
         {"$ref": "#/$defs/respondBinary"},
         {"$ref": "#/$defs/respondNamedBody"},
         {"$ref": "#/$defs/respond"}
@@ -869,7 +897,17 @@
         "kind": {"const": "named-value-set"},
         "name": {"$ref": "#/$defs/expression"},
         "value": {"$ref": "#/$defs/expression"},
-        "schema": {"enum": ["drop", "keep"]},
+        "schema": {
+          "oneOf": [
+            {"enum": ["drop", "keep"]},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "version"],
+              "properties": {"id": {"$ref": "#/$defs/expression"}, "version": {"$ref": "#/$defs/expression"}}
+            }
+          ]
+        },
         "onFailure": {"enum": ["continue", "stop"]},
         "sourceRef": {"$ref": "#/$defs/sourceRef"}
       }
@@ -881,6 +919,67 @@
       "properties": {
         "kind": {"const": "named-value-delete"},
         "name": {"$ref": "#/$defs/expression"},
+        "onFailure": {"enum": ["continue", "stop"]},
+        "sourceRef": {"$ref": "#/$defs/sourceRef"}
+      }
+    },
+    "schemaDefine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "version", "text"],
+      "properties": {
+        "kind": {"const": "schema-define"},
+        "id": {"$ref": "#/$defs/expression"},
+        "version": {"$ref": "#/$defs/expression"},
+        "text": {"$ref": "#/$defs/expression"},
+        "onFailure": {"enum": ["continue", "stop"]},
+        "sourceRef": {"$ref": "#/$defs/sourceRef"}
+      }
+    },
+    "schemaBegin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "version", "extra"],
+      "properties": {
+        "kind": {"const": "schema-begin"},
+        "id": {"$ref": "#/$defs/expression"},
+        "version": {"$ref": "#/$defs/expression"},
+        "extra": {"$ref": "#/$defs/expression"},
+        "onFailure": {"enum": ["continue", "stop"]},
+        "sourceRef": {"$ref": "#/$defs/sourceRef"}
+      }
+    },
+    "schemaProperty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "property", "type", "required"],
+      "properties": {
+        "kind": {"const": "schema-property"},
+        "property": {"$ref": "#/$defs/expression"},
+        "type": {"$ref": "#/$defs/expression"},
+        "required": {"$ref": "#/$defs/expression"},
+        "onFailure": {"enum": ["continue", "stop"]},
+        "sourceRef": {"$ref": "#/$defs/sourceRef"}
+      }
+    },
+    "schemaCommit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"const": "schema-commit"},
+        "onFailure": {"enum": ["continue", "stop"]},
+        "sourceRef": {"$ref": "#/$defs/sourceRef"}
+      }
+    },
+    "schemaDelete": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "version"],
+      "properties": {
+        "kind": {"const": "schema-delete"},
+        "id": {"$ref": "#/$defs/expression"},
+        "version": {"$ref": "#/$defs/expression"},
         "onFailure": {"enum": ["continue", "stop"]},
         "sourceRef": {"$ref": "#/$defs/sourceRef"}
       }

@@ -1,6 +1,6 @@
 export declare const DEPLOY_IR_V2_VERSION: 2;
-export declare const IR_V2_EXPRESSION_KINDS: readonly ["literal", "request", "request-value", "concat", "handler-variable", "handler-variable-exists", "handler-variable-names", "kvs-get-text", "kvs-has", "kvs-list-keys", "binding", "json-text-coerce", "json-parse", "json-stringify", "json-is-valid", "json-get", "json-has", "json-set", "json-delete", "json-keys", "json-length", "json-type", "json-insert", "json-swap", "json-copy", "iteration-key", "iteration-index", "iteration-value", "named-value", "named-value-exists", "structured-decode", "json-scalar-text", "structured-attempt"];
-export declare const IR_V2_STATEMENT_KINDS: readonly ["set-status", "set-header", "remove-header", "set-handler-variable", "change-handler-variable", "delete-handler-variable", "clear-handler-variables", "kvs-set-text", "kvs-delete", "record-create", "record-list", "record-get", "record-delete", "asset-resolve", "request-body-binary", "asset-object-get", "asset-object-put", "asset-object-delete", "if", "bounded-loop", "json-for-each", "named-value-set", "named-value-delete", "respond-binary", "respond-named-body", "respond"];
+export declare const IR_V2_EXPRESSION_KINDS: readonly ["literal", "request", "request-value", "concat", "handler-variable", "handler-variable-exists", "handler-variable-names", "kvs-get-text", "kvs-has", "kvs-list-keys", "binding", "json-text-coerce", "json-parse", "json-stringify", "json-is-valid", "json-get", "json-has", "json-set", "json-delete", "json-keys", "json-length", "json-type", "json-insert", "json-swap", "json-copy", "iteration-key", "iteration-index", "iteration-value", "named-value", "named-value-exists", "structured-decode", "json-scalar-text", "yaml-stringify", "named-value-schema", "schema-exists", "structured-attempt"];
+export declare const IR_V2_STATEMENT_KINDS: readonly ["set-status", "set-header", "remove-header", "set-handler-variable", "change-handler-variable", "delete-handler-variable", "clear-handler-variables", "kvs-set-text", "kvs-delete", "record-create", "record-list", "record-get", "record-delete", "asset-resolve", "request-body-binary", "asset-object-get", "asset-object-put", "asset-object-delete", "if", "bounded-loop", "json-for-each", "named-value-set", "named-value-delete", "schema-define", "schema-begin", "schema-property", "schema-commit", "schema-delete", "respond-binary", "respond-named-body", "respond"];
 export type EffectKindV2 = 'response-write' | 'handler-state-write' | 'record-read' | 'record-write' | 'key-value-read' | 'key-value-write' | 'object-read' | 'object-write' | 'binary-consume' | 'control';
 export declare const IR_V2_STATEMENT_EFFECTS: {
     readonly 'set-status': readonly ["response-write"];
@@ -26,6 +26,11 @@ export declare const IR_V2_STATEMENT_EFFECTS: {
     readonly 'json-for-each': readonly ["control"];
     readonly 'named-value-set': readonly ["handler-state-write"];
     readonly 'named-value-delete': readonly ["handler-state-write"];
+    readonly 'schema-define': readonly ["handler-state-write"];
+    readonly 'schema-begin': readonly ["handler-state-write"];
+    readonly 'schema-property': readonly ["handler-state-write"];
+    readonly 'schema-commit': readonly ["handler-state-write"];
+    readonly 'schema-delete': readonly ["handler-state-write"];
     readonly 'respond-binary': readonly ["response-write", "binary-consume"];
     readonly 'respond-named-body': readonly ["response-write"];
     readonly respond: readonly ["response-write"];
@@ -68,15 +73,23 @@ export type BinaryContentDispositionV2 = {
 export type NamedDataKindV2 = 'structured' | 'document' | 'binary' | 'asset';
 export type NamedDataScopeV2 = 'target' | 'project';
 export type NamedBodyRepresentationV2 = 'json' | 'yaml' | 'html' | 'markdown' | 'raw';
-/** Structured Data codec formats; phase 1 decodes JSON only. */
-export type StructuredDecodeFormatV2 = 'json';
+/** Structured Data codec formats. */
+export type StructuredDecodeFormatV2 = 'json' | 'yaml';
 /**
  * What a failed Structured Data block does, as chosen on the block since 0.17: only the block is
  * skipped, or the script ends. A node without it ends the script, as every block did before 0.17.
  */
 export type StructuredFailureModeV2 = 'continue' | 'stop';
-/** Whether a named-value write drops (`parse`) or keeps (path update) the binding's schema reference. */
-export type NamedValueSchemaPolicyV2 = 'drop' | 'keep';
+/** The identity a schema is registered under. Both parts may be any Scratch text. */
+export interface SchemaReferenceV2 {
+    id: ExpressionIrV2;
+    version: ExpressionIrV2;
+}
+/**
+ * What a named-value write does with the binding's schema: `drop` (`parse`) removes it, `keep` (a path
+ * update) checks the new value against it, and a reference checks the value and binds that schema.
+ */
+export type NamedValueSchemaPolicyV2 = 'drop' | 'keep' | SchemaReferenceV2;
 export interface NamedDataReferenceV2 {
     namespace: string;
     name: string;
@@ -312,7 +325,23 @@ export type ExpressionIrV2 = {
     valueType: 'string';
     value: ExpressionIrV2;
     sourceRef?: SourceRefV2;
+} | {
+    kind: 'yaml-stringify';
+    valueType: 'string';
+    value: ExpressionIrV2;
+    sourceRef?: SourceRefV2;
 }
+/** `{id, version}` of the schema a named value is bound to, or an empty object. */
+ | {
+    kind: 'named-value-schema';
+    valueType: 'json-object';
+    name: ExpressionIrV2;
+    sourceRef?: SourceRefV2;
+} | ({
+    kind: 'schema-exists';
+    valueType: 'boolean';
+    sourceRef?: SourceRefV2;
+} & SchemaReferenceV2)
 /** One reporter block. Skipped after a failure, it is false for a boolean and empty text otherwise. */
  | {
     kind: 'structured-attempt';
@@ -441,7 +470,37 @@ export type StatementIrV2 = {
     name: ExpressionIrV2;
     onFailure?: StructuredFailureModeV2;
     sourceRef?: SourceRefV2;
+} | ({
+    kind: 'schema-define';
+    /** JSON text of the schema document. */
+    text: ExpressionIrV2;
+    onFailure?: StructuredFailureModeV2;
+    sourceRef?: SourceRefV2;
+} & SchemaReferenceV2)
+/** Starts assembling a schema, in place of any other that was begun. */
+ | ({
+    kind: 'schema-begin';
+    /** `allow` or `reject`. */
+    extra: ExpressionIrV2;
+    onFailure?: StructuredFailureModeV2;
+    sourceRef?: SourceRefV2;
+} & SchemaReferenceV2) | {
+    kind: 'schema-property';
+    property: ExpressionIrV2;
+    type: ExpressionIrV2;
+    /** `required` or `optional`. */
+    required: ExpressionIrV2;
+    onFailure?: StructuredFailureModeV2;
+    sourceRef?: SourceRefV2;
 } | {
+    kind: 'schema-commit';
+    onFailure?: StructuredFailureModeV2;
+    sourceRef?: SourceRefV2;
+} | ({
+    kind: 'schema-delete';
+    onFailure?: StructuredFailureModeV2;
+    sourceRef?: SourceRefV2;
+} & SchemaReferenceV2) | {
     kind: 'respond-binary';
     body: string;
     disposition?: BinaryContentDispositionV2;

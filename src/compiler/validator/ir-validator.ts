@@ -187,6 +187,17 @@ function analyzeStatement(
       'Structured Data named value'
     );
     requireScratchScalar(validateExpression(statement.name, bindings, context), context, statement.sourceRef, 'Structured Data names');
+    if (typeof statement.schema === 'object') {
+      requireSchemaInputs([statement.schema.id, statement.schema.version], bindings, context, statement.sourceRef);
+    }
+  } else if (statement.kind === 'schema-define') {
+    requireSchemaInputs([statement.id, statement.version, statement.text], bindings, context, statement.sourceRef);
+  } else if (statement.kind === 'schema-begin') {
+    requireSchemaInputs([statement.id, statement.version, statement.extra], bindings, context, statement.sourceRef);
+  } else if (statement.kind === 'schema-property') {
+    requireSchemaInputs([statement.property, statement.type, statement.required], bindings, context, statement.sourceRef);
+  } else if (statement.kind === 'schema-delete') {
+    requireSchemaInputs([statement.id, statement.version], bindings, context, statement.sourceRef);
   } else if (statement.kind === 'named-value-delete') {
     requireScratchScalar(validateExpression(statement.name, bindings, context), context, statement.sourceRef, 'Structured Data names');
   } else if (statement.kind === 'record-create') {
@@ -521,7 +532,14 @@ function validateExpression(
       'Structured Data block'
     );
   }
-  if (expression.kind === 'named-value' || expression.kind === 'named-value-exists') {
+  if (expression.kind === 'schema-exists') {
+    requireSchemaInputs([expression.id, expression.version], bindings, context, expression.sourceRef);
+  }
+  if (
+    expression.kind === 'named-value' ||
+    expression.kind === 'named-value-exists' ||
+    expression.kind === 'named-value-schema'
+  ) {
     requireScratchScalar(
       validateExpression(expression.name, bindings, context),
       context,
@@ -537,7 +555,7 @@ function validateExpression(
       'Structured Data decode text'
     );
   }
-  if (expression.kind === 'json-scalar-text') {
+  if (expression.kind === 'json-scalar-text' || expression.kind === 'yaml-stringify') {
     requireJsonValue(
       validateExpression(expression.value, bindings, context),
       context,
@@ -584,6 +602,17 @@ function validateExpression(
     }
   }
   return expression.valueType;
+}
+
+function requireSchemaInputs(
+  inputs: readonly ExpressionIrV2[],
+  bindings: ReadonlyMap<string, BindingTypeV2>,
+  context: ValidationContext,
+  sourceRef: SourceRefV2 | undefined
+): void {
+  for (const input of inputs) {
+    requireScratchScalar(validateExpression(input, bindings, context), context, sourceRef, 'Structured Data schema inputs');
+  }
 }
 
 function declareBinding(
@@ -762,7 +791,16 @@ function statementWork(statement: StatementIrV2, limit: number): number {
   if (statement.kind === 'named-value-set') {
     work = saturatedAdd(work, expressionWork(statement.name, limit), limit);
     work = saturatedAdd(work, expressionWork(statement.value, limit), limit);
+    if (typeof statement.schema === 'object') {
+      work = inputsWork([statement.schema.id, statement.schema.version], work, limit);
+    }
   }
+  if (statement.kind === 'schema-define') work = inputsWork([statement.id, statement.version, statement.text], work, limit);
+  if (statement.kind === 'schema-begin') work = inputsWork([statement.id, statement.version, statement.extra], work, limit);
+  if (statement.kind === 'schema-property') {
+    work = inputsWork([statement.property, statement.type, statement.required], work, limit);
+  }
+  if (statement.kind === 'schema-delete') work = inputsWork([statement.id, statement.version], work, limit);
   if (statement.kind === 'named-value-delete') work = saturatedAdd(work, expressionWork(statement.name, limit), limit);
   if (statement.kind === 'record-create') work = saturatedAdd(work, expressionWork(statement.data, limit), limit);
   if (statement.kind === 'record-get' || statement.kind === 'record-delete') {
@@ -819,7 +857,12 @@ function expressionWork(expression: ExpressionIrV2, limit: number): number {
       limit
     );
   }
-  if (expression.kind === 'named-value' || expression.kind === 'named-value-exists') {
+  if (expression.kind === 'schema-exists') return inputsWork([expression.id, expression.version], 1, limit);
+  if (
+    expression.kind === 'named-value' ||
+    expression.kind === 'named-value-exists' ||
+    expression.kind === 'named-value-schema'
+  ) {
     return saturatedAdd(1, expressionWork(expression.name, limit), limit);
   }
   if (expression.kind === 'structured-decode') return saturatedAdd(1, expressionWork(expression.text, limit), limit);
@@ -830,15 +873,18 @@ function expressionWork(expression: ExpressionIrV2, limit: number): number {
         : expression.kind === 'json-insert' && expression.index !== undefined
           ? [expression.value, expression.index]
           : [expression.value];
-    return inputs.reduce(
-      (work, input) => saturatedAdd(work, expressionWork(input, limit), limit),
-      saturatedAdd(1, expressionWork(expression.root, limit), limit)
-    );
+    return inputsWork(inputs, saturatedAdd(1, expressionWork(expression.root, limit), limit), limit);
   }
   // The attempt is not work of its own, so that a setting on a block does not use up the budget.
   if (expression.kind === 'structured-attempt') return expressionWork(expression.value, limit);
-  if (expression.kind === 'json-scalar-text') return saturatedAdd(1, expressionWork(expression.value, limit), limit);
+  if (expression.kind === 'json-scalar-text' || expression.kind === 'yaml-stringify') {
+    return saturatedAdd(1, expressionWork(expression.value, limit), limit);
+  }
   return 1;
+}
+
+function inputsWork(inputs: readonly ExpressionIrV2[], initial: number, limit: number): number {
+  return inputs.reduce((work, input) => saturatedAdd(work, expressionWork(input, limit), limit), initial);
 }
 
 function saturatedAdd(left: number, right: number, limit: number): number {

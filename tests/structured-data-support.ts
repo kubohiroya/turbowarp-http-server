@@ -232,3 +232,62 @@ export function browserOutcome(run: () => unknown): ServerOutcome {
     return {error: code};
   }
 }
+
+/** A Structured Data block, with the setting for what it does when it fails. */
+export const sd = (opcode: string, inputs: Record<string, InputSpec> = {}, onError?: string): ReporterSpec & StatementSpec => ({
+  opcode: `${SD}${opcode}`,
+  inputs,
+  ...(onError === undefined ? {} : {onError})
+});
+
+/** Runs the project with the browser extension, as the VM does: inputs first, then the block. */
+export async function runBrowser(statements: readonly StatementSpec[], request: ServerRequest = {}): Promise<ServerOutcome> {
+  let stopped = false;
+  const extension = (await createBrowserStructuredData({
+    sequencer: {
+      retireThread() {
+        stopped = true;
+      }
+    }
+  })) as unknown as Record<string, (args: Record<string, unknown>, util: unknown) => unknown>;
+  const target = {};
+  const thread = {};
+  const notes = new Set<string>();
+  let response: string | undefined;
+
+  const call = (spec: ReporterSpec, args: Record<string, unknown>, frame: object) =>
+    extension[`runBlock_${spec.opcode.slice(SD.length)}`]!({...args, ON_ERROR: spec.onError ?? 'continue'}, frame);
+  const value = (spec: InputSpec): unknown => {
+    if (typeof spec !== 'object') return String(spec);
+    const args = inputs(spec);
+    if (stopped) return '';
+    if (spec.opcode === `${HTTP}queryParameter`) return request.query?.[String(args.NAME)] ?? '';
+    if (spec.opcode === `${HTTP}currentRequestBody`) return request.body ?? '';
+    if (spec.opcode === `${HTTP}listHandlerVariables`) return [...notes].join(',');
+    return call(spec, args, browserUtility(target, thread));
+  };
+  const inputs = (spec: ReporterSpec) =>
+    Object.fromEntries(Object.entries(spec.inputs ?? {}).map(([name, input]) => [name, stopped ? '' : value(input)]));
+  const script = (specs: readonly StatementSpec[]) => {
+    for (const spec of specs) {
+      const args = inputs(spec);
+      if (stopped) return;
+      if (spec.opcode === `${HTTP}setHandlerVariable`) notes.add(String(args.NAME));
+      else if (spec.opcode === `${HTTP}respondWithText`) response = String(args.BODY);
+      else if (spec.substack === undefined) call(spec, args, browserUtility(target, thread));
+      else {
+        let entered = true;
+        const frame = {...browserUtility(target, thread), startBranch: () => {entered = true;}};
+        while (entered && !stopped) {
+          entered = false;
+          call(spec, args, frame);
+          if (entered) script(spec.substack);
+        }
+      }
+      if (stopped) return;
+    }
+  };
+  script(statements);
+  if (stopped) return {error: /^[A-Z_]+/u.exec(String(extension.lastError!({}, {})))![0]};
+  return {value: response!};
+}

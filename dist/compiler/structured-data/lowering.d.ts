@@ -1,6 +1,6 @@
 import type { CompilerOpcodeRegistryEntry } from '../manifest/types.js';
 import { type ExpressionIrV2, type SourceRefV2, type StatementIrV2 } from '../ir-v2/types.js';
-export type StructuredDataLoweringDiagnosticCode = 'TW2_STRUCTURED_INVALID_LITERAL' | 'TW2_STRUCTURED_INVALID_NAME' | 'TW2_STRUCTURED_DYNAMIC_PATH' | 'TW2_STRUCTURED_INVALID_PATH' | 'TW2_STRUCTURED_INVALID_MAX' | 'TW2_STRUCTURED_INVALID_INDEX' | 'TW2_STRUCTURED_TYPE_MISMATCH' | 'TW2_ITERATION_CONTEXT_REQUIRED' | 'TW2_UNSUPPORTED_OPERATION';
+export type StructuredDataLoweringDiagnosticCode = 'TW2_STRUCTURED_INVALID_LITERAL' | 'TW2_STRUCTURED_INVALID_NAME' | 'TW2_STRUCTURED_DYNAMIC_PATH' | 'TW2_STRUCTURED_INVALID_PATH' | 'TW2_STRUCTURED_INVALID_MAX' | 'TW2_STRUCTURED_INVALID_INDEX' | 'TW2_STRUCTURED_INVALID_SCHEMA' | 'TW2_STRUCTURED_TYPE_MISMATCH' | 'TW2_ITERATION_CONTEXT_REQUIRED' | 'TW2_UNSUPPORTED_OPERATION';
 export interface StructuredDataLoweringDiagnostic {
     severity: 'error';
     code: StructuredDataLoweringDiagnosticCode;
@@ -35,6 +35,9 @@ export declare class StructuredDataLoweringContext {
     private command;
     lowerForEach(entry: CompilerOpcodeRegistryEntry, args: StructuredDataArguments, sourceRef: SourceRefV2, lowerBody: (context: StructuredDataLoweringContext) => StatementIrV2[], failureField?: unknown): StatementIrV2 | undefined;
     private update;
+    private schemaReference;
+    /** A schema input may be any expression; a literal that the browser would refuse is known to fail. */
+    private schemaInput;
     /** An index may be any expression; a literal that no array has is known to fail. */
     private index;
     private operation;
@@ -49,8 +52,6 @@ export declare class StructuredDataLoweringContext {
     private literalPath;
     private literalMaximum;
     private missingArgument;
-    /** An allowlisted operation this phase does not lower, or one used in the wrong block position. */
-    private notLowered;
     private unsupported;
     private report;
 }

@@ -101,6 +101,21 @@ function analyzeStatement(statement, bindings, context) {
         // The value is evaluated before the name at runtime; the order here only affects diagnostics.
         requireJsonValue(validateExpression(statement.value, bindings, context), context, statement.value.sourceRef ?? statement.sourceRef, 'Structured Data named value');
         requireScratchScalar(validateExpression(statement.name, bindings, context), context, statement.sourceRef, 'Structured Data names');
+        if (typeof statement.schema === 'object') {
+            requireSchemaInputs([statement.schema.id, statement.schema.version], bindings, context, statement.sourceRef);
+        }
+    }
+    else if (statement.kind === 'schema-define') {
+        requireSchemaInputs([statement.id, statement.version, statement.text], bindings, context, statement.sourceRef);
+    }
+    else if (statement.kind === 'schema-begin') {
+        requireSchemaInputs([statement.id, statement.version, statement.extra], bindings, context, statement.sourceRef);
+    }
+    else if (statement.kind === 'schema-property') {
+        requireSchemaInputs([statement.property, statement.type, statement.required], bindings, context, statement.sourceRef);
+    }
+    else if (statement.kind === 'schema-delete') {
+        requireSchemaInputs([statement.id, statement.version], bindings, context, statement.sourceRef);
     }
     else if (statement.kind === 'named-value-delete') {
         requireScratchScalar(validateExpression(statement.name, bindings, context), context, statement.sourceRef, 'Structured Data names');
@@ -292,13 +307,18 @@ function validateExpression(expression, bindings, context) {
         const type = validateExpression(expression.value, bindings, context);
         requireValueType(type === 'number' ? STRUCTURED_ATTEMPT_NUMBER_V2 : type, expression.valueType, context, expression.sourceRef, 'Structured Data block');
     }
-    if (expression.kind === 'named-value' || expression.kind === 'named-value-exists') {
+    if (expression.kind === 'schema-exists') {
+        requireSchemaInputs([expression.id, expression.version], bindings, context, expression.sourceRef);
+    }
+    if (expression.kind === 'named-value' ||
+        expression.kind === 'named-value-exists' ||
+        expression.kind === 'named-value-schema') {
         requireScratchScalar(validateExpression(expression.name, bindings, context), context, expression.sourceRef, 'Structured Data names');
     }
     if (expression.kind === 'structured-decode') {
         requireScratchScalar(validateExpression(expression.text, bindings, context), context, expression.sourceRef, 'Structured Data decode text');
     }
-    if (expression.kind === 'json-scalar-text') {
+    if (expression.kind === 'json-scalar-text' || expression.kind === 'yaml-stringify') {
         requireJsonValue(validateExpression(expression.value, bindings, context), context, expression.sourceRef, 'Structured Data text input');
     }
     if (expression.kind === 'iteration-key' ||
@@ -318,6 +338,11 @@ function validateExpression(expression, bindings, context) {
         }
     }
     return expression.valueType;
+}
+function requireSchemaInputs(inputs, bindings, context, sourceRef) {
+    for (const input of inputs) {
+        requireScratchScalar(validateExpression(input, bindings, context), context, sourceRef, 'Structured Data schema inputs');
+    }
 }
 function declareBinding(declaration, expected, bindings, context, sourceRef) {
     if (bindings.has(declaration.id)) {
@@ -412,7 +437,19 @@ function statementWork(statement, limit) {
     if (statement.kind === 'named-value-set') {
         work = saturatedAdd(work, expressionWork(statement.name, limit), limit);
         work = saturatedAdd(work, expressionWork(statement.value, limit), limit);
+        if (typeof statement.schema === 'object') {
+            work = inputsWork([statement.schema.id, statement.schema.version], work, limit);
+        }
     }
+    if (statement.kind === 'schema-define')
+        work = inputsWork([statement.id, statement.version, statement.text], work, limit);
+    if (statement.kind === 'schema-begin')
+        work = inputsWork([statement.id, statement.version, statement.extra], work, limit);
+    if (statement.kind === 'schema-property') {
+        work = inputsWork([statement.property, statement.type, statement.required], work, limit);
+    }
+    if (statement.kind === 'schema-delete')
+        work = inputsWork([statement.id, statement.version], work, limit);
     if (statement.kind === 'named-value-delete')
         work = saturatedAdd(work, expressionWork(statement.name, limit), limit);
     if (statement.kind === 'record-create')
@@ -457,7 +494,11 @@ function expressionWork(expression, limit) {
     if (expression.kind === 'json-set') {
         return saturatedAdd(saturatedAdd(1, expressionWork(expression.root, limit), limit), expressionWork(expression.value, limit), limit);
     }
-    if (expression.kind === 'named-value' || expression.kind === 'named-value-exists') {
+    if (expression.kind === 'schema-exists')
+        return inputsWork([expression.id, expression.version], 1, limit);
+    if (expression.kind === 'named-value' ||
+        expression.kind === 'named-value-exists' ||
+        expression.kind === 'named-value-schema') {
         return saturatedAdd(1, expressionWork(expression.name, limit), limit);
     }
     if (expression.kind === 'structured-decode')
@@ -468,14 +509,18 @@ function expressionWork(expression, limit) {
             : expression.kind === 'json-insert' && expression.index !== undefined
                 ? [expression.value, expression.index]
                 : [expression.value];
-        return inputs.reduce((work, input) => saturatedAdd(work, expressionWork(input, limit), limit), saturatedAdd(1, expressionWork(expression.root, limit), limit));
+        return inputsWork(inputs, saturatedAdd(1, expressionWork(expression.root, limit), limit), limit);
     }
     // The attempt is not work of its own, so that a setting on a block does not use up the budget.
     if (expression.kind === 'structured-attempt')
         return expressionWork(expression.value, limit);
-    if (expression.kind === 'json-scalar-text')
+    if (expression.kind === 'json-scalar-text' || expression.kind === 'yaml-stringify') {
         return saturatedAdd(1, expressionWork(expression.value, limit), limit);
+    }
     return 1;
+}
+function inputsWork(inputs, initial, limit) {
+    return inputs.reduce((work, input) => saturatedAdd(work, expressionWork(input, limit), limit), initial);
 }
 function saturatedAdd(left, right, limit) {
     return left > limit || right > limit || left + right > limit ? limit + 1 : left + right;

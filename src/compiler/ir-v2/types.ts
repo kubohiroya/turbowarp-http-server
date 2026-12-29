@@ -33,6 +33,9 @@ export const IR_V2_EXPRESSION_KINDS = [
   'named-value-exists',
   'structured-decode',
   'json-scalar-text',
+  'yaml-stringify',
+  'named-value-schema',
+  'schema-exists',
   'structured-attempt'
 ] as const;
 
@@ -60,6 +63,11 @@ export const IR_V2_STATEMENT_KINDS = [
   'json-for-each',
   'named-value-set',
   'named-value-delete',
+  'schema-define',
+  'schema-begin',
+  'schema-property',
+  'schema-commit',
+  'schema-delete',
   'respond-binary',
   'respond-named-body',
   'respond'
@@ -102,6 +110,12 @@ export const IR_V2_STATEMENT_EFFECTS = {
   // Named values live in the same request-local store lifetime as handler variables.
   'named-value-set': ['handler-state-write'],
   'named-value-delete': ['handler-state-write'],
+  // So do the schemas and the one schema being assembled.
+  'schema-define': ['handler-state-write'],
+  'schema-begin': ['handler-state-write'],
+  'schema-property': ['handler-state-write'],
+  'schema-commit': ['handler-state-write'],
+  'schema-delete': ['handler-state-write'],
   'respond-binary': ['response-write', 'binary-consume'],
   'respond-named-body': ['response-write'],
   respond: ['response-write']
@@ -143,8 +157,8 @@ export type NamedDataKindV2 = 'structured' | 'document' | 'binary' | 'asset';
 export type NamedDataScopeV2 = 'target' | 'project';
 export type NamedBodyRepresentationV2 = 'json' | 'yaml' | 'html' | 'markdown' | 'raw';
 
-/** Structured Data codec formats; phase 1 decodes JSON only. */
-export type StructuredDecodeFormatV2 = 'json';
+/** Structured Data codec formats. */
+export type StructuredDecodeFormatV2 = 'json' | 'yaml';
 
 /**
  * What a failed Structured Data block does, as chosen on the block since 0.17: only the block is
@@ -152,8 +166,17 @@ export type StructuredDecodeFormatV2 = 'json';
  */
 export type StructuredFailureModeV2 = 'continue' | 'stop';
 
-/** Whether a named-value write drops (`parse`) or keeps (path update) the binding's schema reference. */
-export type NamedValueSchemaPolicyV2 = 'drop' | 'keep';
+/** The identity a schema is registered under. Both parts may be any Scratch text. */
+export interface SchemaReferenceV2 {
+  id: ExpressionIrV2;
+  version: ExpressionIrV2;
+}
+
+/**
+ * What a named-value write does with the binding's schema: `drop` (`parse`) removes it, `keep` (a path
+ * update) checks the new value against it, and a reference checks the value and binds that schema.
+ */
+export type NamedValueSchemaPolicyV2 = 'drop' | 'keep' | SchemaReferenceV2;
 
 export interface NamedDataReferenceV2 {
   namespace: string;
@@ -372,6 +395,10 @@ export type ExpressionIrV2 =
       sourceRef?: SourceRefV2;
     }
   | {kind: 'json-scalar-text'; valueType: 'string'; value: ExpressionIrV2; sourceRef?: SourceRefV2}
+  | {kind: 'yaml-stringify'; valueType: 'string'; value: ExpressionIrV2; sourceRef?: SourceRefV2}
+  /** `{id, version}` of the schema a named value is bound to, or an empty object. */
+  | {kind: 'named-value-schema'; valueType: 'json-object'; name: ExpressionIrV2; sourceRef?: SourceRefV2}
+  | ({kind: 'schema-exists'; valueType: 'boolean'; sourceRef?: SourceRefV2} & SchemaReferenceV2)
   /** One reporter block. Skipped after a failure, it is false for a boolean and empty text otherwise. */
   | {
       kind: 'structured-attempt';
@@ -496,6 +523,32 @@ export type StatementIrV2 =
       sourceRef?: SourceRefV2;
     }
   | {kind: 'named-value-delete'; name: ExpressionIrV2; onFailure?: StructuredFailureModeV2; sourceRef?: SourceRefV2}
+  | ({
+      kind: 'schema-define';
+      /** JSON text of the schema document. */
+      text: ExpressionIrV2;
+      onFailure?: StructuredFailureModeV2;
+      sourceRef?: SourceRefV2;
+    } & SchemaReferenceV2)
+  /** Starts assembling a schema, in place of any other that was begun. */
+  | ({
+      kind: 'schema-begin';
+      /** `allow` or `reject`. */
+      extra: ExpressionIrV2;
+      onFailure?: StructuredFailureModeV2;
+      sourceRef?: SourceRefV2;
+    } & SchemaReferenceV2)
+  | {
+      kind: 'schema-property';
+      property: ExpressionIrV2;
+      type: ExpressionIrV2;
+      /** `required` or `optional`. */
+      required: ExpressionIrV2;
+      onFailure?: StructuredFailureModeV2;
+      sourceRef?: SourceRefV2;
+    }
+  | {kind: 'schema-commit'; onFailure?: StructuredFailureModeV2; sourceRef?: SourceRefV2}
+  | ({kind: 'schema-delete'; onFailure?: StructuredFailureModeV2; sourceRef?: SourceRefV2} & SchemaReferenceV2)
   | {
       kind: 'respond-binary';
       body: string;
