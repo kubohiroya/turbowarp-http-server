@@ -71,7 +71,7 @@ npx wrangler d1 execute my-board-db --remote --command "DELETE FROM kvs WHERE na
 
 ## 確認済みと未検証
 
-`tests/message-board-sample.test.ts`が、Scratch VMと変換後のアプリに同じ要求を送り、応答が一致することを確かめます。実際のCloudflareへの公開は未検証です。
+`tests/message-board-sample.test.ts`が、Scratch VMと変換後のアプリに同じ要求を送り、応答が一致することを確かめます。CIでは、SB3を変換してWranglerのローカル環境でも動かします。実際のCloudflareへの公開は未検証です。
 
 ## 編集と再生成
 
