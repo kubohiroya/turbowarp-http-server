@@ -18,7 +18,7 @@ A companion package with both a CLI HTTP bridge server and a TurboWarp extension
 
 Requires Node.js 24+ and this repository CLI bridge with dependencies installed. Run `node dist/cli.js --host 127.0.0.1 --port 8787`. Green flag resets without connecting; C connects, S reads state. `curl http://127.0.0.1:8787/hello` returns `Hello from TurboWarp`. X disconnects; Ctrl+C stops the CLI. Pages only hosts the project and does not run a server. HTTPS Editor to loopback ws depends on browser local-network/mixed-content policy; use a local Editor or trusted wss bridge if needed. External hosts, TLS/wss, cross-browser permissions, authentication and production hosting remain unverified.
 
-Known limitation: with the reviewed existing dist, the `when HTTP request received` hat did not start its handler and the request timed out (504). This demo polls `current request ID` in its green-flag wait loop and uses `respond with text` for pending requests. Repair and validation of the hat path are outside this PR.
+This demo receives requests with the `when HTTP request received` hat and answers with `respond with text`. In the extension up to 0.11.0 the hat did not run and requests timed out (504).
 
 
 [Editable sources and rebuild instructions](samples/README.md)
@@ -294,9 +294,20 @@ Protocol v1 request messages preserve multi-valued query parameters and headers:
   "query": {"tag": ["a", "b"]},
   "headers": {"accept": ["text/html"]},
   "body": {"kind": "empty"},
-  "clientAddress": ""
+  "clientAddress": "",
+  "timeoutMs": 5000
 }
 ```
+
+`timeoutMs` is how long the server waits for the response. Servers up to 0.11.0 do not send it.
+
+### One request at a time
+
+`when HTTP request received` starts its scripts once for each request. Requests are served one at a time, in the order in which they arrive; the next one starts when the scripts of the previous one have ended. A script started by the hat keeps reading and answering its own request.
+
+- Answer before the script ends. To let another script answer, use `broadcast and wait`. When every hat script has ended without answering, the client receives `404` with `{"error":"not_handled"}` at once.
+- Keep handlers short: while one waits, the others wait too. When the server gives up on a request (`504`), the next request restarts scripts that are still running.
+- A project without the hat can poll `current request ID`. It then sees the oldest unanswered request.
 
 TurboWarp blocks can read the selected current request:
 

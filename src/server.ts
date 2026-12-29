@@ -371,7 +371,7 @@ class WebSocketHttpRequestBridge implements HttpRequestBridge {
 
     const id = `req-${this.nextRequestId}`;
     this.nextRequestId += 1;
-    const requestMessage = {...message, id};
+    const requestMessage = {...message, id, timeoutMs: this.requestTimeoutMs};
 
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {

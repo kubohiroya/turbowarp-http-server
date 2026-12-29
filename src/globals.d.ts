@@ -10,7 +10,7 @@ interface ScratchTranslate {
 interface ScratchApi {
   vm?: {
     runtime?: {
-      startHats?(opcode: string, matchFields?: Record<string, string>): unknown[] | undefined;
+      startHats?(opcode: string, matchFields?: Record<string, string>): Array<{status: number}> | undefined;
     };
   };
   extensions: {

@@ -87,6 +87,7 @@
     "@kubohiroya/turbowarp-named-data": "^0.10.0",
     "@kubohiroya/turbowarp-structured-data": "^0.18.1",
     "@kubohiroya/vite-plugin-turbowarp-extension": "^1.0.0",
+    "@scratch/scratch-vm": "12.0.0",
     "@types/node": "^24.13.3",
     "@types/ws": "^8.18.1",
     "eslint": "^9.39.5",

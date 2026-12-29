@@ -287,6 +287,10 @@ describe('TurboWarpHttpServerExtension', () => {
     extension.receiveBridgeRequestForTest(requestMessage({id: 'req-a', pathParams: {id: 'a'}}));
     extension.receiveBridgeRequestForTest(requestMessage({id: 'req-b', pathParams: {id: 'b'}}));
 
+    // Requests are served in the order in which they arrive.
+    expect(extension.pathParameter({NAME: 'id'})).toBe('a');
+
+    extension.useHttpRequest({ID: 'req-b'});
     expect(extension.pathParameter({NAME: 'id'})).toBe('b');
 
     extension.useHttpRequest({ID: 'req-a'});
