@@ -108,7 +108,7 @@ test('every embedded extension in the committed SB3s is a distributed file, byte
       offset = dataStart + length;
     }
     assert.ok(project, 'SB3 must contain project.json');
-    for (const entry of [manifest.extension, ...(manifest.extension.dependencies ?? [])]) {
+    for (const entry of [manifest.extension, ...(sample.dependencies ?? [])]) {
       if (!entry.bundle) continue;
       const [type, code] = project.extensionURLs[entry.id].split(',');
       assert.equal(type, 'data:application/javascript;base64');
