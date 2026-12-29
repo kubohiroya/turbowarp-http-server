@@ -9,6 +9,7 @@ import {
   validateHeaderName,
   validateHeaderValue
 } from './protocol';
+import {compareHttpRoutes, matchHttpRoute, parseHttpRoute, type HttpRoute} from './http-routes.js';
 import type {BridgeBody, BridgeRequestMessage, BridgeResponseMessage} from './protocol';
 
 type BlockTypeName = 'COMMAND' | 'REPORTER' | 'BOOLEAN' | 'HAT';
@@ -17,6 +18,7 @@ type ArgumentTypeName = 'STRING' | 'NUMBER';
 interface DefinitionArgument {
   type: ArgumentTypeName;
   defaultValue: string | number;
+  menu?: string;
 }
 
 interface BlockDefinition {
@@ -30,6 +32,8 @@ interface BlockDefinition {
 /** The part of a Scratch VM thread that tells which request a script serves and whether it still runs. */
 interface ScratchThread {
   status: number;
+  topBlock?: string;
+  target?: {id: string; isOriginal?: boolean};
 }
 
 interface BlockUtility {
@@ -82,6 +86,8 @@ const VOID_HTML_TAGS = new Set(['img', 'input']);
 const VALID_ATTRIBUTE = /^[a-zA-Z_:][a-zA-Z0-9:_.-]*$/;
 const VALID_MARKDOWN_LANGUAGE = /^[a-zA-Z0-9_+.-]*$/;
 const HTTP_REQUEST_HAT = 'whenHttpRequestReceived';
+const HTTP_ROUTE_HAT = 'whenHttpRouteRequested';
+const HTTP_ROUTE_HAT_OPCODE = `${extensionConfig.id}_${HTTP_ROUTE_HAT}`;
 const HTTP_REQUEST_HAT_OPCODE = `${extensionConfig.id}_${HTTP_REQUEST_HAT}`;
 /** `Thread.STATUS_DONE` of the Scratch VM. */
 const THREAD_DONE = 4;
@@ -136,6 +142,15 @@ interface ThreadRequest {
   startedByHat: boolean;
 }
 
+/** A route hat that serves the request. */
+interface RouteMatch {
+  /** Identifies the script: the VM makes a new thread each time it starts one. */
+  script: string;
+  original: boolean;
+  route: HttpRoute;
+  parameters: Record<string, string>;
+}
+
 export class TurboWarpHttpServerExtension implements TurboWarpExtension {
   private readonly fixedInputs = fixedInputRegistration(typeof Scratch === 'undefined' ? undefined : Scratch);
 
@@ -151,6 +166,8 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
   private readonly waitingRequestIds: string[] = [];
   private activeRequest: ActiveRequest | null = null;
   private startingRequestId = '';
+  private routeSearch: {request: BridgeRequestMessage; best: RouteMatch | null} | null = null;
+  private startingRouteScript = '';
   private handlerCheck: ReturnType<typeof setTimeout> | null = null;
   private readonly threadRequests = new WeakMap<ScratchThread, ThreadRequest>();
 
@@ -166,7 +183,14 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
       name: Scratch.translate(definitions.extensionName),
       docsURI: extensionConfig.docsURI,
       blockIconURI: extensionConfig.blockIconURI,
-      blocks: blockDefinitions.map((block) => this.toScratchBlock(block))
+      blocks: blockDefinitions.map((block) => this.toScratchBlock(block)),
+      menus: Object.fromEntries(Object.entries(definitions.menus).map(([id, {acceptReporters, items}]) => [
+        id,
+        {
+          acceptReporters,
+          items: items.map((item) => (typeof item === 'string' ? item : {text: Scratch.translate(item.text), value: item.value}))
+        }
+      ]))
     };
   }
 
@@ -218,6 +242,26 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
   public whenHttpRequestReceived(_args?: unknown, util?: BlockUtility): boolean {
     if (this.startingRequestId === '') return false;
     if (util?.thread) this.threadRequests.set(util.thread, {id: this.startingRequestId, startedByHat: true});
+    return true;
+  }
+
+  /** Runs twice for each script: first to find the scripts that serve the request, then to start one of them. */
+  public whenHttpRouteRequested(args: {METHOD: unknown; PATH: unknown}, util?: BlockUtility): boolean {
+    const thread = util?.thread;
+    if (!thread) return false;
+    const script = `${thread.target?.id ?? ''} ${thread.topBlock ?? ''}`;
+    if (this.routeSearch) {
+      const {request, best} = this.routeSearch;
+      const route = parseHttpRoute(Scratch.Cast.toString(args.METHOD), Scratch.Cast.toString(args.PATH));
+      const parameters = route && matchHttpRoute(route, request.method, request.path);
+      if (route && parameters) {
+        const found = {script, original: thread.target?.isOriginal !== false, route, parameters};
+        if (!best || isBetterMatch(found, best)) this.routeSearch.best = found;
+      }
+      return false;
+    }
+    if (this.startingRequestId === '' || this.startingRouteScript !== script) return false;
+    this.threadRequests.set(thread, {id: this.startingRequestId, startedByHat: true});
     return true;
   }
 
@@ -665,7 +709,7 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
     this.startingRequestId = id;
     let threads: readonly ScratchThread[] = [];
     try {
-      threads = Scratch.vm?.runtime?.startHats?.(HTTP_REQUEST_HAT_OPCODE) ?? [];
+      threads = this.startHandlers(id);
     } finally {
       this.startingRequestId = '';
     }
@@ -673,6 +717,33 @@ export class TurboWarpHttpServerExtension implements TurboWarpExtension {
     if (threads.length > 0) {
       this.scheduleHandlerCheck(HANDLER_CHECK_INTERVAL_MS);
     }
+  }
+
+  /** Starts the route hat that fits the request best. Without one, starts every hat that takes all requests. */
+  private startHandlers(id: string): readonly ScratchThread[] {
+    const startHats = (opcode: string): readonly ScratchThread[] => Scratch.vm?.runtime?.startHats?.(opcode) ?? [];
+    const context = this.requestContexts.get(id);
+    if (!context) return [];
+    const search: NonNullable<typeof this.routeSearch> = {request: context.request, best: null};
+    let candidates: readonly ScratchThread[];
+    this.routeSearch = search;
+    try {
+      candidates = startHats(HTTP_ROUTE_HAT_OPCODE);
+    } finally {
+      this.routeSearch = null;
+    }
+    if (search.best) {
+      context.request.pathParams = {...context.request.pathParams, ...search.best.parameters};
+      this.startingRouteScript = search.best.script;
+      try {
+        return startHats(HTTP_ROUTE_HAT_OPCODE);
+      } finally {
+        this.startingRouteScript = '';
+      }
+    }
+    const threads = startHats(HTTP_REQUEST_HAT_OPCODE);
+    // The candidates have ended: a project that has only route hats answers 404 at once.
+    return threads.length > 0 ? threads : candidates;
   }
 
   /**
@@ -798,18 +869,25 @@ function escapeHtml(value){return value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<'
       blockType: Scratch.BlockType[block.blockType],
       text: Scratch.translate(block.text),
       // The VM would otherwise run the hat on every frame and only react when its value turns true.
-      ...(block.opcode === HTTP_REQUEST_HAT ? {isEdgeActivated: false, shouldRestartExistingThreads: true} : {}),
+      ...(block.blockType === 'HAT' ? {isEdgeActivated: false, shouldRestartExistingThreads: true} : {}),
       arguments: Object.fromEntries(
         Object.entries(block.arguments).map(([name, argument]) => [
           name,
           {
             type: Scratch.ArgumentType[argument.type],
-            defaultValue: argument.defaultValue
+            defaultValue: argument.defaultValue,
+            ...(argument.menu === undefined ? {} : {menu: argument.menu})
           }
         ])
       )
     };
   }
+}
+
+/** A sprite comes before its clones: they have the same scripts, and one answer is enough. */
+function isBetterMatch(found: RouteMatch, best: RouteMatch): boolean {
+  const difference = compareHttpRoutes(found.route, best.route);
+  return difference < 0 || (difference === 0 && found.original && !best.original);
 }
 
 function isLogLike(value: unknown): boolean {

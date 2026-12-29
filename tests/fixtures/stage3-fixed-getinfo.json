@@ -63,6 +63,24 @@
           "arguments": {}
         },
         {
+          "opcode": "whenHttpRouteRequested",
+          "blockType": "hat",
+          "text": "when HTTP [METHOD] [PATH] is requested",
+          "isEdgeActivated": false,
+          "shouldRestartExistingThreads": true,
+          "arguments": {
+            "METHOD": {
+              "type": "string",
+              "defaultValue": "GET",
+              "menu": "routeMethods"
+            },
+            "PATH": {
+              "type": "string",
+              "defaultValue": "/hello"
+            }
+          }
+        },
+        {
           "opcode": "useHttpRequest",
           "blockType": "command",
           "text": "use HTTP request [ID]",
@@ -603,7 +621,24 @@
             }
           }
         }
-      ]
+      ],
+      "menus": {
+        "routeMethods": {
+          "acceptReporters": false,
+          "items": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OPTIONS",
+            {
+              "text": "any method",
+              "value": "ALL"
+            }
+          ]
+        }
+      }
     }
   }
 ]

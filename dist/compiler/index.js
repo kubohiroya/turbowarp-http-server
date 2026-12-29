@@ -29,7 +29,7 @@ export async function compileToDirectory(options) {
         ? (await resolveCompilerManifestLock(options.manifestLock)).registry
         : undefined;
     const frontend = options.format === 'ir'
-        ? { ir: parseDeployIrV2Json(source), diagnostics: [] }
+        ? { ir: parseDeployIrV2Json(source), diagnostics: [], warnings: [] }
         : compileTurboWarpProjectV2(JSON.parse(source), registry);
     const frontendErrors = frontend.diagnostics.filter(({ severity }) => severity === 'error');
     if (frontendErrors.length > 0)
@@ -46,7 +46,7 @@ export async function compileToDirectory(options) {
     if (!result.ok)
         throw new CompilerDiagnosticsError(result.diagnostics);
     await writeGeneratedFiles(outputPath, result.files, options.force === true);
-    return { ir, diagnostics: frontend.diagnostics, files: Object.keys(result.files).sort() };
+    return { ir, diagnostics: [...frontend.diagnostics, ...frontend.warnings], files: Object.keys(result.files).sort() };
 }
 async function writeGeneratedFiles(output, files, force) {
     await mkdir(output, { recursive: true });
@@ -67,7 +67,7 @@ export class CompilerDiagnosticsError extends Error {
         this.name = 'CompilerDiagnosticsError';
     }
 }
-function formatDiagnostic(diagnostic) {
+export function formatDiagnostic(diagnostic) {
     const location = diagnosticLocation(diagnostic);
     return `[${diagnostic.code}]${location ? ` ${location}` : ''} ${diagnostic.message}`;
 }

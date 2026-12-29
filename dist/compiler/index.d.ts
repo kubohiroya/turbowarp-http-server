@@ -35,3 +35,4 @@ export declare class CompilerDiagnosticsError extends Error {
     readonly diagnostics: AnyCompilerDiagnostic[];
     constructor(diagnostics: AnyCompilerDiagnostic[]);
 }
+export declare function formatDiagnostic(diagnostic: AnyCompilerDiagnostic): string;

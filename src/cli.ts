@@ -3,7 +3,7 @@ import {HtdigestFile} from './auth/digest-file.js';
 import type {DigestAuthOptions} from './auth/digest.js';
 import {startServer} from './server.js';
 import type {CommunityServerOptions} from './community.js';
-import {compileToDirectory, DEFAULT_APPLICATION_NAME, type CompilerInputFormat} from './compiler/index.js';
+import {compileToDirectory, DEFAULT_APPLICATION_NAME, formatDiagnostic, type CompilerInputFormat} from './compiler/index.js';
 
 interface CliOptions {
   hostname: string;
@@ -32,7 +32,7 @@ async function main(args: readonly string[]): Promise<void> {
       );
     }
     for (const diagnostic of result.diagnostics) {
-      console.warn(`[${diagnostic.code}] ${diagnostic.message}`);
+      console.warn(formatDiagnostic(diagnostic));
     }
     console.log(`Generated ${result.files.length} files in ${options.output}.`);
     return;

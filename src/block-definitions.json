@@ -1,5 +1,19 @@
 {
   "extensionName": "TurboWarp-HTTP-Server",
+  "menus": {
+    "routeMethods": {
+      "acceptReporters": false,
+      "items": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS",
+        {"text": "any method", "value": "ALL"}
+      ]
+    }
+  },
   "blocks": [
     {
       "opcode": "setServerUrl",
@@ -53,6 +67,16 @@
       "text": "when HTTP request received",
       "description": "Starts a TurboWarp handler thread when the bridge receives an HTTP request.",
       "arguments": {}
+    },
+    {
+      "opcode": "whenHttpRouteRequested",
+      "blockType": "HAT",
+      "text": "when HTTP [METHOD] [PATH] is requested",
+      "description": "Starts the script when a request has this method and path. In the path, `:name` accepts any text up to the next slash; read it with `path parameter [name]`. When several of these hats match, only the most specific one starts.",
+      "arguments": {
+        "METHOD": {"type": "STRING", "menu": "routeMethods", "defaultValue": "GET"},
+        "PATH": {"type": "STRING", "defaultValue": "/hello"}
+      }
     },
     {
       "opcode": "useHttpRequest",

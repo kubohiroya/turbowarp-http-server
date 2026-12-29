@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { HtdigestFile } from './auth/digest-file.js';
 import { startServer } from './server.js';
-import { compileToDirectory, DEFAULT_APPLICATION_NAME } from './compiler/index.js';
+import { compileToDirectory, DEFAULT_APPLICATION_NAME, formatDiagnostic } from './compiler/index.js';
 void main(process.argv.slice(2)).catch((error) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
@@ -15,7 +15,7 @@ async function main(args) {
                 'Deploying another project under the same name replaces it; pass --name to tell them apart.');
         }
         for (const diagnostic of result.diagnostics) {
-            console.warn(`[${diagnostic.code}] ${diagnostic.message}`);
+            console.warn(formatDiagnostic(diagnostic));
         }
         console.log(`Generated ${result.files.length} files in ${options.output}.`);
         return;

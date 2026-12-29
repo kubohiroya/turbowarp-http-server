@@ -1,7 +1,9 @@
 import VirtualMachine from '@scratch/scratch-vm';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {compileTurboWarpProjectV2} from '../src/compiler/index.js';
 import {TurboWarpHttpServerExtension} from '../src/extension.js';
 import type {BridgeRequestMessage, BridgeResponseMessage} from '../src/protocol.js';
+import {loadGeneratedCore} from './conformance/harness.js';
 
 /**
  * Runs the request hat in a real Scratch VM. A mocked `startHats` cannot tell whether the blocks
@@ -145,19 +147,112 @@ describe('the request hat in a Scratch VM', () => {
   });
 });
 
+describe('the route hat in a Scratch VM and after conversion', () => {
+  const project = [
+    script('any post', route('ALL', '/posts/:id'), respondWith('any post')),
+    script('post', route('GET', '/posts/:id'), respondWithParameter('id')),
+    script('new post', route('GET', '/posts/new'), respondWith('new post')),
+    script('reply', route('GET', '/posts/:id/:番号'), respondWithParameter('番号')),
+    script('board', route('GET', '掲示板'), respondWith('board')),
+    script('symbols', route('GET', '/a b/c.d+(e)[f]$|^'), respondWith('symbols')),
+    script('any path', route('ALL', '/:name'), respondWith('any path')),
+    script('named', hat(), respondWith('named'))
+  ];
+
+  it.each([
+    ['GET', '/posts/7', 'text:7'],
+    ['HEAD', '/posts/7', null],
+    ['GET', '/posts/new', 'text:new post'],
+    ['POST', '/posts/new', 'text:any post'],
+    ['DELETE', '/posts/7', 'text:any post'],
+    ['GET', '/posts/%E7%8C%AB', 'text:猫'],
+    ['GET', '/posts/a%2Fb', 'text:a/b'],
+    ['GET', '/posts/50%25', 'text:50%'],
+    ['GET', '/posts/%E7%8C', null],
+    ['GET', '/posts/a+b%20c', 'text:a+b c'],
+    ['GET', '/posts/7/2', 'text:2'],
+    ['GET', '/%E6%8E%B2%E7%A4%BA%E6%9D%BF', 'text:board'],
+    ['GET', '/a%20b/c.d+(e)[f]$%7C%5E', 'text:symbols'],
+    ['GET', '/named', 'text:any path'],
+    ['GET', '/POSTS', 'text:any path']
+  ])('answers %s %s with the same script', async (method, path, expected) => {
+    const [local, converted] = await answerTwice(project, method, path);
+    expect(local).toEqual(converted);
+    expect(local[0]).toBe(200);
+    if (expected !== null) expect(`text:${local[1]}`).toBe(expected);
+  });
+
+  it.each([
+    ['GET', '/posts/'],
+    ['GET', '/posts/7/'],
+    ['GET', '/posts/7/2/3'],
+    ['POST', '/posts/7/2'],
+    ['GET', '/Posts/7']
+  ])('leaves %s %s unanswered', async (method, path) => {
+    const [local, converted] = await answerTwice(project.slice(0, -2), method, path);
+    expect([local[0], converted[0]]).toEqual([404, 404]);
+  });
+
+  it('starts one script, and the hat for every request only when no route fits', async () => {
+    await load([
+      script('all', hat(), respondWith('all')),
+      script('a', route('GET', '/a'), respondWith('a')),
+      script('same', route('GET', '/a'), respondWith('a'))
+    ]);
+    const ran = vi.spyOn(extension, 'respondWithText');
+    receive('/a');
+    await responses(1);
+    await steps(3);
+    expect(ran).toHaveBeenCalledTimes(1);
+    receive('/b');
+    await responses(2);
+    expect(answers()).toEqual({'/a': [200, 'a'], '/b': [200, 'all']});
+  });
+
+  it('answers requests that arrive together, each with its own path parameter', async () => {
+    await load([script('a', route('GET', '/posts/:id'), wait(0.05), respondWithParameter('id'))]);
+    for (const path of ['/posts/1', '/posts/2', '/none', '/posts/3']) receive(path);
+    await responses(4);
+    expect(answers()).toEqual({
+      '/posts/1': [200, '1'],
+      '/posts/2': [200, '2'],
+      '/none': [404, '{"error":"not_handled"}'],
+      '/posts/3': [200, '3']
+    });
+  });
+});
+
+/** The status and text from the project running in the VM, and from the application generated from it. */
+async function answerTwice(
+  scripts: Array<{name: string; blocks: Blocks}>,
+  method: string,
+  path: string
+): Promise<[[number, string], [number, string]]> {
+  const project = await load(scripts);
+  receive(path, 5_000, method);
+  await responses(1);
+  const {status, body} = socket().responses[0]!;
+  const compiled = compileTurboWarpProjectV2(project);
+  expect(compiled.diagnostics).toEqual([]);
+  const converted = await (await loadGeneratedCore(compiled.ir)).request({method, url: `http://127.0.0.1:8787${path}`});
+  // The bridge drops the body of an answer to HEAD, as every HTTP server does.
+  const text = body.kind === 'text' && method !== 'HEAD' ? body.text : '';
+  return [[status, text], [converted.status, converted.bodyText]];
+}
+
 function socket(): FakeWebSocket {
   const latest = sockets.at(-1);
   if (!latest) throw new Error('The extension has not connected');
   return latest;
 }
 
-function receive(path: string, timeoutMs = 5_000): void {
+function receive(path: string, timeoutMs = 5_000, method = 'GET'): void {
   const request: BridgeRequestMessage = {
     type: 'request',
     protocol: 'turbowarp-http-server',
     version: 1,
     id: path,
-    method: 'GET',
+    method,
     url: `http://127.0.0.1:8787${path}`,
     path,
     route: path,
@@ -223,6 +318,21 @@ function hat(): Part {
   return (id) => ({[id]: block(`${EXTENSION}_whenHttpRequestReceived`)});
 }
 
+function route(method: string, path: string): Part {
+  return (id) => ({[id]: block(`${EXTENSION}_whenHttpRouteRequested`, {PATH: [1, [10, path]]}, {METHOD: [method, null]})});
+}
+
+function respondWith(text: string): Part {
+  return (id) => ({[id]: block(`${EXTENSION}_respondWithText`, {BODY: [1, [10, text]]})});
+}
+
+function respondWithParameter(name: string): Part {
+  return (id) => ({
+    [id]: block(`${EXTENSION}_respondWithText`, {BODY: [3, `${id}.parameter`, [10, '']]}),
+    [`${id}.parameter`]: {...block(`${EXTENSION}_pathParameter`, {NAME: [1, [10, name]]}), parent: id}
+  });
+}
+
 function whenFlagClicked(): Part {
   return (id) => ({[id]: block('event_whenflagclicked')});
 }
@@ -268,7 +378,7 @@ function forever(...parts: Part[]): Part {
   return (id) => ({[id]: block('control_forever', {SUBSTACK: [2, `${id}.do.0`]}), ...stack(`${id}.do`, parts, id)});
 }
 
-async function load(scripts: Array<{name: string; blocks: Blocks}>): Promise<void> {
+async function load(scripts: Array<{name: string; blocks: Blocks}>): Promise<object> {
   const target = (name: string, isStage: boolean, blocks: Blocks): Block => ({
     isStage,
     name,
@@ -286,11 +396,14 @@ async function load(scripts: Array<{name: string; blocks: Blocks}>): Promise<voi
       ? {tempo: 60, videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null}
       : {visible: true, x: 0, y: 0, size: 100, direction: 90, draggable: false, rotationStyle: 'all around'})
   });
-  await vm.loadProject({
+  const project = {
     targets: [target('Stage', true, {}), ...scripts.map(({name, blocks}) => target(name, false, blocks))],
     monitors: [],
     extensions: [EXTENSION],
     meta: {semver: '3.0.0', vm: '0.0.0', agent: ''}
-  });
+  };
+  // The VM changes the project that it loads.
+  await vm.loadProject(structuredClone(project));
   extension.connect();
+  return project;
 }
