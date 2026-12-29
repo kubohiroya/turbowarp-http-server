@@ -1,8 +1,7 @@
-import {createHash} from 'node:crypto';
+import {base64, hex, sha256} from './digest.js';
 import {parseCompilerExtensionManifestJson} from './parse.js';
 import {PUBLISHED_EXTENSIONS, PUBLISHED_MANIFESTS, type PublishedExtension, type PublishedRelease} from './published-extensions.js';
 import {buildCompilerOpcodeRegistry} from './registry.js';
-import {manifestIntegrity} from './resolve.js';
 import type {CompilerManifestLock, CompilerOpcodeRegistry, ResolvedCompilerManifest} from './types.js';
 
 export interface DetectedExtensions {
@@ -18,7 +17,7 @@ export interface DetectedExtensions {
  * the embedded script has the same bytes, or the address names the exact version. Nothing is
  * downloaded, and an unknown version is never taken for a similar one.
  */
-export function detectProjectExtensions(project: unknown): DetectedExtensions {
+export async function detectProjectExtensions(project: unknown): Promise<DetectedExtensions> {
   const urls = record(record(project).extensionURLs);
   const resolved: ResolvedCompilerManifest[] = [];
   const unknown: DetectedExtensions['unknown'] = [];
@@ -30,14 +29,14 @@ export function detectProjectExtensions(project: unknown): DetectedExtensions {
       }
       continue;
     }
-    const release = findRelease(extension, urls[extensionId]);
+    const release = await findRelease(extension, urls[extensionId]);
     if (typeof release === 'string') {
       unknown.push({extensionId, reason: release});
       continue;
     }
     const text = PUBLISHED_MANIFESTS[release.manifest]!;
     const manifest = parseCompilerExtensionManifestJson(text);
-    const integrity = manifestIntegrity(text);
+    const integrity = `sha256-${base64(await sha256(text))}` as const;
     resolved.push({
       lock: {
         extensionId,
@@ -59,12 +58,12 @@ export function detectProjectExtensions(project: unknown): DetectedExtensions {
 }
 
 /** The release, or why there is none. */
-function findRelease(extension: PublishedExtension, url: unknown): PublishedRelease | string {
+async function findRelease(extension: PublishedExtension, url: unknown): Promise<PublishedRelease | string> {
   if (typeof url !== 'string') return 'the address of the extension is not text';
   if (url.startsWith('data:')) {
     const script = decodeDataUrl(url);
     if (script === undefined) return 'the embedded extension cannot be read';
-    const hash = createHash('sha256').update(script).digest('hex');
+    const hash = hex(await sha256(script));
     // Releases with the same script behave the same; the newest one names it.
     return (
       [...extension.releases].reverse().find(({scripts}) => Object.values(scripts).includes(hash)) ??
@@ -93,7 +92,8 @@ function decodeDataUrl(url: string): Uint8Array | undefined {
   const body = url.slice(comma + 1);
   try {
     const text = decodeURIComponent(body);
-    return Buffer.from(text, /;base64$/iu.test(url.slice(0, comma)) ? 'base64' : 'utf8');
+    if (!/;base64$/iu.test(url.slice(0, comma))) return new TextEncoder().encode(text);
+    return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
   } catch {
     return undefined;
   }

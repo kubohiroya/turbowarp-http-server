@@ -14,4 +14,4 @@ export interface DetectedExtensions {
  * the embedded script has the same bytes, or the address names the exact version. Nothing is
  * downloaded, and an unknown version is never taken for a similar one.
  */
-export declare function detectProjectExtensions(project: unknown): DetectedExtensions;
+export declare function detectProjectExtensions(project: unknown): Promise<DetectedExtensions>;

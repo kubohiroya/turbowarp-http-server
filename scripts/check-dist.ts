@@ -4,6 +4,8 @@ const requiredArtifacts = [
   'dist/turbowarp-http-server.js',
   'dist/extension-manifest.json',
   'dist/cli.js',
+  'dist/compiler/compile.js',
+  'dist/compiler/compile.d.ts',
   'dist/digest-cli.js',
   'dist/server.js'
 ];

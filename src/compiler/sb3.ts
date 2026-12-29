@@ -1,5 +1,3 @@
-import {crc32, inflateRawSync} from 'node:zlib';
-
 const END_RECORD = 0x06054b50;
 const DIRECTORY_ENTRY = 0x02014b50;
 const FILE_ENTRY = 0x04034b50;
@@ -8,10 +6,9 @@ const MAX_COMMENT_BYTES = 0xffff;
 export const MAX_PROJECT_JSON_BYTES = 64 * 1024 * 1024;
 
 /** Reads project.json out of an SB3 file, which is a ZIP archive. */
-export function readSb3Project(archive: Uint8Array, maxBytes = MAX_PROJECT_JSON_BYTES): string {
-  const zip = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
+export async function readSb3Project(archive: Uint8Array, maxBytes = MAX_PROJECT_JSON_BYTES): Promise<string> {
   try {
-    return readEntry(zip, 'project.json', maxBytes);
+    return await readEntry(archive, 'project.json', maxBytes);
   } catch (error) {
     if (error instanceof Sb3Error) throw error;
     // A length or an offset in a damaged file points outside of it.
@@ -26,40 +23,74 @@ export class Sb3Error extends Error {
   }
 }
 
-function readEntry(zip: Buffer, name: string, maxBytes: number): string {
-  const end = findEndRecord(zip);
-  let offset = zip.readUInt32LE(end + 16);
-  const count = zip.readUInt16LE(end + 10);
+async function readEntry(zip: Uint8Array, name: string, maxBytes: number): Promise<string> {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  const end = findEndRecord(view);
+  let offset = view.getUint32(end + 16, true);
+  const count = view.getUint16(end + 10, true);
   for (let index = 0; index < count; index += 1) {
-    if (zip.readUInt32LE(offset) !== DIRECTORY_ENTRY) throw new Sb3Error('The file is damaged.');
-    const nameLength = zip.readUInt16LE(offset + 28);
-    if (zip.toString('utf8', offset + 46, offset + 46 + nameLength) === name) return readFileAt(zip, offset, maxBytes);
-    offset += 46 + nameLength + zip.readUInt16LE(offset + 30) + zip.readUInt16LE(offset + 32);
+    if (view.getUint32(offset, true) !== DIRECTORY_ENTRY) throw new Sb3Error('The file is damaged.');
+    const nameLength = view.getUint16(offset + 28, true);
+    const entryName = new TextDecoder().decode(zip.subarray(offset + 46, offset + 46 + nameLength));
+    if (entryName === name) return readFileAt(zip, view, offset, maxBytes);
+    offset += 46 + nameLength + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
   }
   throw new Sb3Error(`It has no ${name}.`);
 }
 
-function readFileAt(zip: Buffer, directory: number, maxBytes: number): string {
-  if ((zip.readUInt16LE(directory + 8) & 1) !== 0) throw new Sb3Error('It is encrypted.');
-  const method = zip.readUInt16LE(directory + 10);
-  const checksum = zip.readUInt32LE(directory + 16);
-  const compressedSize = zip.readUInt32LE(directory + 20);
-  const size = zip.readUInt32LE(directory + 24);
-  const local = zip.readUInt32LE(directory + 42);
+async function readFileAt(zip: Uint8Array, view: DataView, directory: number, maxBytes: number): Promise<string> {
+  if ((view.getUint16(directory + 8, true) & 1) !== 0) throw new Sb3Error('It is encrypted.');
+  const method = view.getUint16(directory + 10, true);
+  const checksum = view.getUint32(directory + 16, true);
+  const compressedSize = view.getUint32(directory + 20, true);
+  const size = view.getUint32(directory + 24, true);
+  const local = view.getUint32(directory + 42, true);
   if (size > maxBytes) throw new Sb3Error(`project.json is ${size} bytes; the limit is ${maxBytes}.`);
-  if (zip.readUInt32LE(local) !== FILE_ENTRY) throw new Sb3Error('The file is damaged.');
-  const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+  if (view.getUint32(local, true) !== FILE_ENTRY) throw new Sb3Error('The file is damaged.');
+  const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
   const stored = zip.subarray(start, start + compressedSize);
   if (method !== 0 && method !== 8) throw new Sb3Error('It uses an unsupported compression method.');
-  // The size in the directory is only a claim, so the output is bounded as well.
-  const data = method === 0 ? stored : inflateRawSync(stored, {maxOutputLength: Math.max(size, 1)});
+  const data = method === 0 ? stored : await inflate(stored, size);
   if (data.length !== size || crc32(data) !== checksum) throw new Sb3Error('The file is damaged.');
   return new TextDecoder('utf-8', {fatal: true}).decode(data);
 }
 
-function findEndRecord(zip: Buffer): number {
-  for (let offset = zip.length - 22; offset >= Math.max(0, zip.length - 22 - MAX_COMMENT_BYTES); offset -= 1) {
-    if (zip.readUInt32LE(offset) === END_RECORD) return offset;
+/** Expands to exactly `size` bytes. The size in the directory is only a claim, so the output is bounded. */
+async function inflate(stored: Uint8Array, size: number): Promise<Uint8Array> {
+  const input = new Blob([stored as Uint8Array<ArrayBuffer>]).stream();
+  const reader = input.pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const data = new Uint8Array(size);
+  let length = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    if (length + value.length > size) {
+      await reader.cancel();
+      throw new Sb3Error('The file is damaged.');
+    }
+    data.set(value, length);
+    length += value.length;
+  }
+  if (length !== size) throw new Sb3Error('The file is damaged.');
+  return data;
+}
+
+const CRC_TABLE = Uint32Array.from({length: 256}, (_, index) => {
+  let value = index;
+  for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+  return value;
+});
+
+function crc32(data: Uint8Array): number {
+  let value = 0xffffffff;
+  for (const byte of data) value = (value >>> 8) ^ CRC_TABLE[(value ^ byte) & 0xff]!;
+  return (value ^ 0xffffffff) >>> 0;
+}
+
+function findEndRecord(view: DataView): number {
+  const last = view.byteLength - 22;
+  for (let offset = last; offset >= Math.max(0, last - MAX_COMMENT_BYTES); offset -= 1) {
+    if (view.getUint32(offset, true) === END_RECORD) return offset;
   }
   throw new Sb3Error('It is not a ZIP archive.');
 }
