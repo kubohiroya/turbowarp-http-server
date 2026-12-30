@@ -13,12 +13,12 @@ export const STRUCTURED_DATA_PACKAGE_NAME = '@kubohiroya/turbowarp-structured-da
 export const STRUCTURED_DATA_PACKAGE_VERSIONS = [
     '0.11.0-rc.1', '0.11.0', '0.11.1', '0.12.0', '0.12.1', '0.12.2', '0.13.0', '0.13.1', '0.13.2',
     '0.14.0', '0.14.1', '0.15.0', '0.15.1', '0.16.0', '0.16.1', '0.16.2', '0.17.0', '0.17.1', '0.18.0',
-    '0.18.1'
+    '0.18.1', '0.18.2'
 ];
 /** Where a project saves what a failed block does. A block without it continues. */
 export const STRUCTURED_DATA_FAILURE_FIELD = 'ON_ERROR';
 /** The versions with that setting. In every other one, a failure ends the script. */
-const FAILURE_MODE_VERSIONS = new Set(['0.17.0', '0.17.1', '0.18.0', '0.18.1']);
+const FAILURE_MODE_VERSIONS = new Set(['0.17.0', '0.17.1', '0.18.0', '0.18.1', '0.18.2']);
 export function isStructuredDataEntry(entry) {
     return entry.extensionId === STRUCTURED_DATA_EXTENSION_ID;
 }
