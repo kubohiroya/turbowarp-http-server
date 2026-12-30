@@ -3,6 +3,7 @@ import {stat} from 'node:fs/promises';
 const requiredArtifacts = [
   'dist/turbowarp-http-server.js',
   'dist/extension-manifest.json',
+  'dist/extension-package.json',
   'dist/cli.js',
   'dist/compiler/compile.js',
   'dist/compiler/compile.d.ts',
