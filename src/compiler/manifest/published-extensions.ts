@@ -275,6 +275,14 @@ export const PUBLISHED_EXTENSIONS: readonly PublishedExtension[] = [
           "structured-data.js": "30d306c7085996af955413cccf718596e96a38a7033252efa275eafcc4487bc8",
           "structured-data.startup-flags.js": "dda32f03bca636c029d265bcb699cea9936f3ca9a872222e54e648496a05fe01"
         }
+      },
+      {
+        "version": "0.18.2",
+        "manifest": "kubohiroyastructureddata@0.18.0",
+        "scripts": {
+          "structured-data.js": "30d306c7085996af955413cccf718596e96a38a7033252efa275eafcc4487bc8",
+          "structured-data.startup-flags.js": "dda32f03bca636c029d265bcb699cea9936f3ca9a872222e54e648496a05fe01"
+        }
       }
     ]
   }

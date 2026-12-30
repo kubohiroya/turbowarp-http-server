@@ -20,7 +20,7 @@
     {
       "extensionId": "kubohiroyastructureddata",
       "packageName": "@kubohiroya/turbowarp-structured-data",
-      "packageVersion": "0.18.1",
+      "packageVersion": "0.18.2",
       "manifestFormatVersion": 2,
       "integrity": "sha256-+ZciChMOSlAW6R8levUa31NGBuOpkYQ+I3rd6AQAqyY=",
       "source": {"kind": "local", "path": "structured-data-0.18.json"}
