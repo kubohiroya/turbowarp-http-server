@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-http-server",
-  "version": "0.14.3",
+  "version": "0.14.4",
   "description": "A TurboWarp extension for connecting block programs to an HTTP bridge server.",
   "author": {
     "name": "Hiroya Kubo",
@@ -80,7 +80,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
-    "@kubohiroya/turbowarp-named-functions": ">=0.24.2 <0.27.0",
+    "@kubohiroya/turbowarp-named-functions": ">=0.24.2 <0.29.0",
     "@kubohiroya/turbowarp-yaml-json": "^0.14.0",
     "hono": "^5.0.5",
     "ws": "^8.18.3"
