@@ -1,10 +1,10 @@
 # Structured Data lowering
 
-Deploy IR v2 frontendは、lockされた`@kubohiroya/turbowarp-structured-data` 0.11.0-rc.1〜0.18.2（manifest format 2）の名前付きの値を、リクエスト内のIR stateと既存のjson nodeへ変換します。ここでは[Structured Data named values（設計）](structured-data-named-values.ja.md)をもとに実装した規則を説明します。Cloudflare Workers、Firebase等のSDKはこの層から参照しません。
+Deploy IR v2 frontendは、lockされた`@kubohiroya/turbowarp-structured-data` 0.11.0-rc.1〜0.18.3（manifest format 2）の名前付きの値を、リクエスト内のIR stateと既存のjson nodeへ変換します。ここでは[Structured Data named values（設計）](structured-data-named-values.ja.md)をもとに実装した規則を説明します。Cloudflare Workers、Firebase等のSDKはこの層から参照しません。
 
 ## 対応する版
 
-loweringは`STRUCTURED_DATA_PACKAGE_VERSIONS`（`src/compiler/structured-data/lowering.ts`）に列挙した、検証済みの正確な版だけを受け付けます。0.11.0-rc.1から0.18.2までの公開版のうち、0.11.0-rc.2〜rc.4と0.12.3を除く版です。
+loweringは`STRUCTURED_DATA_PACKAGE_VERSIONS`（`src/compiler/structured-data/lowering.ts`）に列挙した、検証済みの正確な版だけを受け付けます。0.11.0-rc.1から0.18.3までの公開版のうち、0.11.0-rc.2〜rc.4と0.12.3を除く版です。
 
 - manifestのregistry登録では、server対応blockすべて（0.13系までは28個、0.14.0以降は33個）のsignatureが`KNOWN_SERVER_OPERATIONS`と完全に一致する必要があります。
 - 0.4.0のmanifest（JSON文字列を受け取り返すAPI）は同じoperation IDで引数が違うため、registryで`TW2_MANIFEST_OPERATION_MISMATCH`になります。0.4.0の意味論へのfallbackはしません。
@@ -215,11 +215,11 @@ runtime helperとgenerated coreは、次のcodeをHTTP status 422の`IrRuntimeEr
 
 - `tests/fixtures/structured-data/semantic-parity.json`は、turbowarp-structured-dataのcommit `6bbb908`（manifestFormatVersion 2）からbyte単位で取り込んだfixtureです。取り込み元とSHA-256は`semantic-parity.source.json`に記録しています。`tests/structured-data-parity.test.ts`は、`cases`と`readCases`をそれぞれ最小のTurboWarp projectにし、frontend、IR validator、generated coreを通して実行します。literalの入力と、request由来の入力の両方で実行します。
 - `tests/structured-data-differential.test.ts`は、公開されたブラウザ版（devDependencyの`@kubohiroya/turbowarp-structured-data/bundle-module`）とサーバーに同じblock列を実行させ、結果または最初のerror codeが一致することを確かめます。error順、上限の境界、JSON構文の端、反復時の写し取りを含みます。
-- `tests/structured-data-failure-mode.test.ts`は、0.18.2のblock列を、公開版のblockが呼ぶ入口とサーバーの両方で実行し、結果が一致することを確かめます。配列を編集するblock、`continue`と`stop`、入れ子の入力、loopを含みます。取り込んだ`collection-parity.json`も実行します。
-- `tests/structured-data-yaml-schema.test.ts`は、YAMLとSchemaのblock列を0.18.2のブラウザ版とサーバーの両方で実行し、結果が一致することを確かめます。turbowarp-structured-dataのv0.18.1から取り込んだ`schema-parity.json`も、JSONとYAMLの両方で実行します。対応する0.11.0-rc.1〜0.18.0の19版とも、上の既知の差を除いて一致することを確かめました（対応時に1回。CIでは実行しません）。
+- `tests/structured-data-failure-mode.test.ts`は、0.18.3のblock列を、公開版のblockが呼ぶ入口とサーバーの両方で実行し、結果が一致することを確かめます。配列を編集するblock、`continue`と`stop`、入れ子の入力、loopを含みます。取り込んだ`collection-parity.json`も実行します。
+- `tests/structured-data-yaml-schema.test.ts`は、YAMLとSchemaのblock列を0.18.3のブラウザ版とサーバーの両方で実行し、結果が一致することを確かめます。turbowarp-structured-dataのv0.18.1から取り込んだ`schema-parity.json`も、JSONとYAMLの両方で実行します。対応する0.11.0-rc.1〜0.18.0の19版とも、上の既知の差を除いて一致することを確かめました（対応時に1回。CIでは実行しません）。
 - `scripts/check-target-runtimes.mts`は、両方のpackageを使うrouteを、WranglerとFirebase Emulatorの上で実行します。
 - 0.13.1〜0.17.1は、JSONの同じtestを各版の公開packageに差し替えて実行し、上の既知の差を除いて一致することを確かめました（0.18.0対応時に1回。CIでは実行しません）。
-- 0.18.0と0.18.1の違いは、Schemaの`x-function`の形を登録時に確かめることだけです。0.18.2の拡張のスクリプトは0.18.1と同じです。
+- 0.18.0と0.18.1の違いは、Schemaの`x-function`の形を登録時に確かめることだけです。0.18.2と0.18.3の拡張のスクリプトは0.18.1と同じです。
 - `tests/compiler-manifest-artifacts.test.ts`は、installしたpackageのmanifestをregistryへ登録し、33個のserver operationがallowlistと一致することを確かめます。
 
 ## ロールバック
