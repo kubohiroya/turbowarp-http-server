@@ -275,6 +275,22 @@ export const PUBLISHED_EXTENSIONS = [
                     "structured-data.js": "30d306c7085996af955413cccf718596e96a38a7033252efa275eafcc4487bc8",
                     "structured-data.startup-flags.js": "dda32f03bca636c029d265bcb699cea9936f3ca9a872222e54e648496a05fe01"
                 }
+            },
+            {
+                "version": "0.19.0",
+                "manifest": "kubohiroyastructureddata@0.18.0",
+                "scripts": {
+                    "structured-data.js": "9f8f8f2eec3c742c3079615a5e7ff7b513c1541fa060fd42b6f4e76cd731ca4b",
+                    "structured-data.startup-flags.js": "33b50c5698a2b36bb51501c41957b835d7d0bde5f7b090cee46b4e96e6df93e0"
+                }
+            },
+            {
+                "version": "0.19.1",
+                "manifest": "kubohiroyastructureddata@0.18.0",
+                "scripts": {
+                    "structured-data.js": "81a0231c2d55bdab67b4eb97f071bb506af8e5b15e60ddac39d7dc487ac741e9",
+                    "structured-data.startup-flags.js": "e600aeb0a436270a9c386c059ff8f4841afc7bb78541b4e89031a25ffea92546"
+                }
             }
         ]
     }

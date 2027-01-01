@@ -7547,6 +7547,26 @@ function createReadonlySchemaResolver(lookup) {
 		}
 	});
 }
+/**
+* How another extension passes structured data on without turning it into text. Values never change once they are
+* stored, since an update puts a new one in their place, so both sides can keep the same object.
+*/
+var DATA_PORT = Symbol.for("@kubohiroya/turbowarp-structured-data/data/v1");
+/** Offered by Named Values, which handles events. */
+var EVENTS_PORT = Symbol.for("@kubohiroya/turbowarp-named-values/events/v1");
+/** The name under which the blocks read the event that the running script handles. */
+var EVENT_NAME = "@event";
+/** Offers the port on the runtime; the returned function withdraws it. */
+function offerData(runtime, port) {
+	if (!runtime) return () => {};
+	const holder = runtime;
+	holder[DATA_PORT] = Object.freeze(port);
+	return () => {
+		if (holder[DATA_PORT] === port) delete holder[DATA_PORT];
+	};
+}
+/** Looked up at each use, as the other extension can be loaded later. */
+var eventOf = (runtime, thread) => runtime?.[EVENTS_PORT]?.eventOf(thread);
 var documentTreeRegistrySymbol = /* @__PURE__ */ Symbol.for("@kubohiroya/turbowarp-document-data/document-tree-registry/v1");
 var documentTreeErrorCodes = Object.freeze([
 	"DOCUMENT_TREE_UNAVAILABLE",
@@ -7752,6 +7772,79 @@ function parseFixedNumberInput(input) {
 		token,
 		value
 	}) : invalidNumber;
+}
+/** Registers at once, and again for each project until disposed. */
+function startRegistration(scratch, runtime, definitions) {
+	const { gui = {} } = scratch || {};
+	const api = gui.blockEditors;
+	if (!api || api.apiVersion !== 1 || typeof api.registerFixedInputEditor !== "function") return void 0;
+	const events = runtime || {};
+	const removers = [];
+	let registered = false;
+	let disposed = false;
+	let between = false;
+	const release = () => {
+		registered = false;
+		for (const remove of removers.splice(0).reverse()) remove();
+	};
+	const register = () => {
+		if (disposed || registered) return;
+		registered = true;
+		try {
+			for (const definition of definitions) {
+				const remove = api.registerFixedInputEditor(definition);
+				if (typeof remove !== "function") throw new TypeError("Invalid fixed input registration disposer.");
+				removers.push(remove);
+			}
+		} catch (error) {
+			release();
+			throw error;
+		}
+	};
+	const restore = () => {
+		between = false;
+		try {
+			register();
+		} catch (error) {
+			console.error("Fixed input editors were not registered again:", error);
+		}
+	};
+	const suspend = () => {
+		between = true;
+		release();
+	};
+	const dispose = () => {
+		if (disposed) return;
+		disposed = true;
+		if (events.off) {
+			events.off("RUNTIME_DISPOSED", suspend);
+			events.off("PROJECT_LOADED", restore);
+		}
+		release();
+	};
+	try {
+		register();
+		if (events.on) {
+			events.on("RUNTIME_DISPOSED", suspend);
+			events.on("PROJECT_LOADED", restore);
+		}
+	} catch (error) {
+		dispose();
+		throw error;
+	}
+	return {
+		register,
+		betweenProjects: () => between,
+		dispose
+	};
+}
+/**
+* Registers `definitions` again for each project, until disposed. An extension that does this itself
+* must stop, or its editors are registered twice. Returns `undefined` without GUI support.
+*/
+function registerFixedInputDefinitions(scratch, runtime, definitions) {
+	const registration = startRegistration(scratch, runtime, definitions);
+	return registration && registration.dispose;
 }
 var block_definitions_default = {
 	extensionName: "Structured Data",
@@ -9010,61 +9103,10 @@ function createFixedInputEditorDefinitions(translate = (text) => text) {
 	}];
 }
 createFixedInputEditorDefinitions();
-/**
-* Register metadata only; the GUI startup capability owns editor activation.
-* Every project load disposes the runtime, which releases the registrations, but the extension
-* stays loaded for the next project, so they are registered again once that project has loaded.
-* Only the returned owner dispose is final.
-*/
+/** Registers the editors again for each project, until the returned owner dispose is called. */
 function registerFixedInputEditors(scratch, definitions, runtimeOverride) {
-	const host = scratch;
-	const api = host.gui?.blockEditors;
-	if (!definitions.length || api?.apiVersion !== 1 || typeof api.registerFixedInputEditor !== "function") return () => {};
-	const runtime = runtimeOverride ?? host.vm?.runtime;
-	const removers = [];
-	let active = true;
-	let released = false;
-	const release = () => {
-		for (const remove of removers.splice(0).reverse()) remove();
-	};
-	const register = () => {
-		try {
-			for (const definition of definitions) {
-				const remove = api.registerFixedInputEditor.call(api, definition);
-				if (typeof remove !== "function") throw new TypeError("Invalid fixed input registration disposer.");
-				removers.push(remove);
-			}
-		} catch (error) {
-			release();
-			throw error;
-		}
-	};
-	const releaseForProjectLoad = () => {
-		if (!active || released) return;
-		released = true;
-		release();
-	};
-	const restoreAfterProjectLoad = () => {
-		if (!active || !released) return;
-		register();
-		released = false;
-	};
-	const dispose = () => {
-		if (!active) return;
-		active = false;
-		runtime?.off?.("RUNTIME_DISPOSED", releaseForProjectLoad);
-		runtime?.off?.("PROJECT_LOADED", restoreAfterProjectLoad);
-		release();
-	};
-	try {
-		register();
-		runtime?.on?.("RUNTIME_DISPOSED", releaseForProjectLoad);
-		runtime?.on?.("PROJECT_LOADED", restoreAfterProjectLoad);
-	} catch (error) {
-		dispose();
-		throw error;
-	}
-	return dispose;
+	const runtime = runtimeOverride ?? scratch?.vm?.runtime;
+	return (definitions.length ? registerFixedInputDefinitions(scratch, runtime, definitions) : void 0) ?? (() => {});
 }
 function sourceBinding(argument, bundle, read, check = read, format = "json", uiSchema) {
 	return {
@@ -9166,8 +9208,12 @@ function registerSourceEditors(scratch, definitions) {
 	};
 	const restoreAfterProjectLoad = () => {
 		if (!active || !released) return;
-		register();
-		released = false;
+		try {
+			register();
+			released = false;
+		} catch (error) {
+			console.error("Source editors were not registered again:", error);
+		}
 	};
 	const dispose = () => {
 		if (!active) return;
@@ -9973,6 +10019,13 @@ var StructuredDataExtension = class {
 			throw error;
 		}
 		if (enabled) {
+			this.withdrawData = offerData(runtime, {
+				read: (target, name) => this.registryFor(target).get(name)?.value,
+				write: (target, name, value) => {
+					checkSize(value);
+					this.setBinding(target, this.name(name), value, "json");
+				}
+			});
 			this.addMissingFailureModes();
 			this.connectEditor();
 		}
@@ -10061,6 +10114,7 @@ var StructuredDataExtension = class {
 		for (const projection of this.sourceProjections) projection.dispose();
 		this.sourceProjections.clear();
 		this.releaseRuntimeListeners();
+		this.withdrawData?.();
 		this.unregisterFixedInputEditors();
 		this.unregisterSourceEditors();
 		this.clearFailures();
@@ -10122,36 +10176,38 @@ var StructuredDataExtension = class {
 		this.setBinding(util.target, name, value, "json");
 	}
 	toJson(args, util) {
-		return renderJsonDocument(this.requireData(util.target, args.NAME));
+		return renderJsonDocument(this.requireData(util, args.NAME));
 	}
 	toYaml(args, util) {
-		return renderYamlDocument(this.requireData(util.target, args.NAME));
+		return renderYamlDocument(this.requireData(util, args.NAME));
 	}
 	hasStructuredData(args, util) {
-		return this.registryFor(util.target).has(this.name(args.NAME));
+		const name = this.name(args.NAME);
+		return name === "@event" ? this.eventOf(util.thread) !== void 0 : this.registryFor(util.target).has(name);
 	}
 	deleteStructuredData(args, util) {
 		const registry = this.registryFor(util.target);
 		const name = this.name(args.NAME);
+		this.refuseEvent(name);
 		if (!registry.delete(name)) this.dataNotFound(name);
 	}
 	getJsonAtPath(args, util) {
-		return stringifyJson(getAtPath(this.requireData(util.target, args.NAME), this.path(args.PATH)));
+		return stringifyJson(getAtPath(this.requireData(util, args.NAME), this.path(args.PATH)));
 	}
 	getTextAtPath(args, util) {
-		return scalarToText(getAtPath(this.requireData(util.target, args.NAME), this.path(args.PATH)));
+		return scalarToText(getAtPath(this.requireData(util, args.NAME), this.path(args.PATH)));
 	}
 	hasPath(args, util) {
-		return hasAtPath(this.requireData(util.target, args.NAME), this.path(args.PATH));
+		return hasAtPath(this.requireData(util, args.NAME), this.path(args.PATH));
 	}
 	typeAtPath(args, util) {
-		const value = getAtPath(this.requireData(util.target, args.NAME), this.path(args.PATH));
+		const value = getAtPath(this.requireData(util, args.NAME), this.path(args.PATH));
 		return value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
 	}
 	copyAtPath(args, util) {
-		const source = getAtPath(this.requireData(util.target, args.FROM), this.path(args.SOURCE));
+		const source = getAtPath(this.requireData(util, args.FROM), this.path(args.SOURCE));
 		const name = this.name(args.NAME);
-		const root = this.requireDataByName(util.target, name);
+		const root = this.requireDataByName(util, name);
 		this.commitEdit(util.target, name, setAtPath(root, this.path(args.PATH), source));
 	}
 	appendJson(args, util) {
@@ -10176,7 +10232,7 @@ var StructuredDataExtension = class {
 	}
 	edit(args, util, edit) {
 		const name = this.name(args.NAME);
-		const root = this.requireDataByName(util.target, name);
+		const root = this.requireDataByName(util, name);
 		const candidate = editArray(root, this.path(args.PATH), edit);
 		if (candidate !== root) this.commitEdit(util.target, name, candidate);
 	}
@@ -10187,28 +10243,28 @@ var StructuredDataExtension = class {
 	}
 	setJsonAtPath(args, util) {
 		const name = this.name(args.NAME);
-		const updated = setAtPath(this.requireDataByName(util.target, name), this.path(args.PATH), parseJson$1(this.scratch.Cast.toString(args.VALUE)));
+		const updated = setAtPath(this.requireDataByName(util, name), this.path(args.PATH), parseJson$1(this.scratch.Cast.toString(args.VALUE)));
 		this.assertCandidate(util.target, name, updated);
 		this.setBinding(util.target, name, updated);
 	}
 	deleteAtPath(args, util) {
 		const name = this.name(args.NAME);
-		const updated = deleteAtPath(this.requireDataByName(util.target, name), this.path(args.PATH));
+		const updated = deleteAtPath(this.requireDataByName(util, name), this.path(args.PATH));
 		this.assertCandidate(util.target, name, updated);
 		this.setBinding(util.target, name, updated);
 	}
 	keysAtPath(args, util) {
-		return JSON.stringify(keysAtPath(this.requireData(util.target, args.NAME), this.path(args.PATH)));
+		return JSON.stringify(keysAtPath(this.requireData(util, args.NAME), this.path(args.PATH)));
 	}
 	lengthAtPath(args, util) {
-		return lengthAtPath(this.requireData(util.target, args.NAME), this.path(args.PATH));
+		return lengthAtPath(this.requireData(util, args.NAME), this.path(args.PATH));
 	}
 	forEachAtPath(args, util) {
 		let state = util.stackFrame[LOOP_STATE];
 		const stack = this.stackFor(util.thread);
 		if (!state) {
 			state = {
-				entries: iterationEntries(this.requireData(util.target, args.NAME), this.path(args.PATH), this.scratch.Cast.toNumber(args.MAX)),
+				entries: iterationEntries(this.requireData(util, args.NAME), this.path(args.PATH), this.scratch.Cast.toNumber(args.MAX)),
 				cursor: 0,
 				active: false
 			};
@@ -10353,13 +10409,25 @@ var StructuredDataExtension = class {
 	store(target, rawName, value, nativeRepresentation) {
 		this.setBinding(target, this.name(rawName), value, nativeRepresentation);
 	}
-	requireData(target, rawName) {
-		return this.requireDataByName(target, this.name(rawName));
+	requireData(util, rawName) {
+		return this.requireDataByName(util, this.name(rawName));
 	}
-	requireDataByName(target, name) {
+	requireDataByName({ target, thread }, name) {
+		if (name === "@event") {
+			const event = this.eventOf(thread);
+			if (event === void 0) throw new StructuredDataError("DATA_NOT_FOUND", `${EVENT_NAME} is only there while a script handles an event.`);
+			return event;
+		}
 		const binding = this.registryFor(target).get(name);
 		if (binding === void 0) this.dataNotFound(name);
 		return binding.value;
+	}
+	eventOf(thread) {
+		return eventOf(this.scratch.vm?.runtime, thread);
+	}
+	/** All receivers of an event share it, so nothing can take its place or change it. */
+	refuseEvent(name) {
+		if (name === "@event") throw new StructuredDataError("INVALID_NAME", `${EVENT_NAME} is the event being handled, and cannot be changed.`);
 	}
 	registryFor(target) {
 		let registry = this.registries.get(target);
@@ -10370,6 +10438,7 @@ var StructuredDataExtension = class {
 		return registry;
 	}
 	setBinding(target, name, value, nativeRepresentation, schemaRef) {
+		this.refuseEvent(name);
 		const registry = this.registryFor(target);
 		const previous = registry.get(name);
 		const retainedRepresentation = nativeRepresentation ?? previous?.nativeRepresentation ?? "json";
