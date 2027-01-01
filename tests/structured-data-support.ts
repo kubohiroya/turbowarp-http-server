@@ -12,7 +12,7 @@ import {loadGeneratedCore} from './conformance/harness.js';
 export const SD = 'kubohiroyastructureddata_';
 export const HTTP = 'kubohiroyaturbowarphttpserver_';
 export const MANIFEST_LOCK = 'tests/fixtures/compiler-manifests/turbowarp-server.lock.json';
-/** The same lock with Structured Data 0.18.3, whose blocks say what a failure does. */
+/** The same lock with Structured Data 0.19.1, whose blocks say what a failure does. */
 export const MANIFEST_LOCK_0_18 = 'tests/fixtures/compiler-manifests/structured-data-0.18.lock.json';
 
 /** A literal string, a literal number, or a reporter block. */

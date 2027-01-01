@@ -31,7 +31,7 @@ import {
 } from './structured-data-support.js';
 
 /**
- * Structured Data 0.18.3: the blocks that edit arrays, and what a failed block does. Every project
+ * Structured Data 0.19.1: the blocks that edit arrays, and what a failed block does. Every project
  * runs on the published browser extension, through the methods its blocks call, and on the server.
  */
 
@@ -120,7 +120,7 @@ const cases: Array<[label: string, statements: StatementSpec[], expected: Server
   ['stop: in the body of a loop that continues', [start, {...sd('forEachAtPath', {NAME: 'doc', PATH: '$.list', MAX: 3}), substack: [sd('deleteAtPath', {NAME: 'doc', PATH: '$.x'}, 'stop')]}, respondNotes], {error: 'PATH_NOT_FOUND'}]
 ];
 
-describe('Structured Data 0.18.3 against the published browser extension', () => {
+describe('Structured Data 0.19.1 against the published browser extension', () => {
   it.each(cases)('%s', async (_label, statements, expected, request) => {
     expect(await runBrowser(statements, request), 'browser').toEqual(expected);
     expect(await run(statements, request), 'server').toEqual(expected);
@@ -145,7 +145,7 @@ describe('Structured Data 0.18.3 against the published browser extension', () =>
   });
 });
 
-describe('Structured Data 0.18.3 in the compiler', () => {
+describe('Structured Data 0.19.1 in the compiler', () => {
   it('stops a failure that a literal already shows, whatever the setting says', async () => {
     const codes = async (statement: StatementSpec) =>
       (await compileProject([start, statement, respondNotes], undefined, MANIFEST_LOCK_0_18)).codes;
