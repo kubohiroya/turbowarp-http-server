@@ -23,7 +23,7 @@ var extensionConfig = {
 	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHBhdGggZD0iTTI4LjAgMjcuMEwyOC4wIDUuME0yOC4wIDI3LjBMNDMuNiAxMS40TTI4LjAgMjcuMEw1MC4wIDI3LjBNMjguMCAyNy4wTDQzLjYgNDIuNk0yOC4wIDI3LjBMMjguMCA0OS4wTTI4LjAgMjcuMEwxMi40IDQyLjZNMjguMCAyNy4wTDYuMCAyNy4wTTI4LjAgMjcuMEwxMi40IDExLjQiIHN0cm9rZT0iIzI1NjNFQiIgc3Ryb2tlLXdpZHRoPSIxLjA0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjguMCAxMC4wTDQwLjAgMTUuMEw0NS4wIDI3LjBMNDAuMCAzOS4wTDI4LjAgNDQuMEwxNi4wIDM5LjBMMTEuMCAyNy4wTDE2LjAgMTUuMFoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI1NjNFQiIgc3Ryb2tlLXdpZHRoPSIxLjMiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNMjIuNSAyMWgxMS41bDcgN3YxNC41YTIgMiAwIDAgMS0yIDJIMjIuNWEyIDIgMCAwIDEtMi0yVjIzYTIgMiAwIDAgMSAyLTJ6IiBmaWxsPSIjZmZmIiBzdHJva2U9IiMxNjMwNUMiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTM0IDIxdjdoNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTYzMDVDIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yNS41IDMzLjVoOS41TTI1LjUgMzkuNWg0LjUiIHN0cm9rZT0iIzE2MzA1QyIgc3Ryb2tlLXdpZHRoPSIyLjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNCAwVjguMCIgc3Ryb2tlPSIjMTYzMDVDIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTEyLjMgOC41TDYuMSA2LjlMMy4xIDIuOU0xNS43IDguNUwyMS45IDYuOUwyNC45IDIuOU0xMi4zIDEwLjBMNS40IDkuOUwyLjEgNi45TTE1LjcgMTAuMEwyMi42IDkuOUwyNS45IDYuOU0xMi4zIDExLjhMNS40IDExLjlMMi4xIDE0LjlNMTUuNyAxMS44TDIyLjYgMTEuOUwyNS45IDE0LjlNMTIuMyAxMy4zTDYuMSAxNC45TDMuMSAxOC45TTE1LjcgMTMuM0wyMS45IDE0LjlMMjQuOSAxOC45IiBmaWxsPSJub25lIiBzdHJva2U9IiMxNjMwNUMiIHN0cm9rZS13aWR0aD0iMS4wNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTQiIGN5PSIxMC45IiByPSIzLjQiIGZpbGw9IiMxNjMwNUMiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE1LjEiIHI9IjIuMyIgZmlsbD0iIzE2MzA1QyIvPjwvc3ZnPg=="
 };
 //#endregion
-//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.11.5_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-schema.js
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.8_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-schema.js
 var numberToken = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u;
 var invalidNumber = Object.freeze({
 	kind: "invalid",
@@ -52,6 +52,110 @@ function parseFixedNumberInput(input) {
 		token,
 		value
 	}) : invalidNumber;
+}
+//#endregion
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.8_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-owner.js
+/** Registers at once, and again for each project until disposed. */
+function startRegistration(scratch, runtime, definitions) {
+	const { gui = {} } = scratch || {};
+	const api = gui.blockEditors;
+	if (!api || api.apiVersion !== 1 || typeof api.registerFixedInputEditor !== "function") return void 0;
+	const events = runtime || {};
+	const removers = [];
+	let registered = false;
+	let disposed = false;
+	let between = false;
+	const release = () => {
+		registered = false;
+		for (const remove of removers.splice(0).reverse()) remove();
+	};
+	const register = () => {
+		if (disposed || registered) return;
+		registered = true;
+		try {
+			for (const definition of definitions) {
+				const remove = api.registerFixedInputEditor(definition);
+				if (typeof remove !== "function") throw new TypeError("Invalid fixed input registration disposer.");
+				removers.push(remove);
+			}
+		} catch (error) {
+			release();
+			throw error;
+		}
+	};
+	const restore = () => {
+		between = false;
+		try {
+			register();
+		} catch (error) {
+			console.error("Fixed input editors were not registered again:", error);
+		}
+	};
+	const suspend = () => {
+		between = true;
+		release();
+	};
+	const dispose = () => {
+		if (disposed) return;
+		disposed = true;
+		if (events.off) {
+			events.off("RUNTIME_DISPOSED", suspend);
+			events.off("PROJECT_LOADED", restore);
+		}
+		release();
+	};
+	try {
+		register();
+		if (events.on) {
+			events.on("RUNTIME_DISPOSED", suspend);
+			events.on("PROJECT_LOADED", restore);
+		}
+	} catch (error) {
+		dispose();
+		throw error;
+	}
+	return {
+		register,
+		betweenProjects: () => between,
+		dispose
+	};
+}
+/**
+* For an extension whose blocks change: call `ensure` from each `getInfo`. It registers again only
+* when the blocks or the GUI changed, or when the editors are not registered now.
+*/
+function createFixedInputRegistration(scratch, definitions, { waitForProject = false } = {}) {
+	const host = scratch || {};
+	let current;
+	let activeApi;
+	let activeEditors = "";
+	let disposed = false;
+	const stop = () => {
+		const previous = current;
+		current = void 0;
+		if (previous) previous.dispose();
+	};
+	return {
+		ensure(opcodes) {
+			if (disposed) return;
+			const visible = definitions().filter((definition) => definition.opcodes.every((opcode) => opcodes.includes(opcode)));
+			const { gui = {}, vm = {} } = host;
+			const editors = visible.map(({ editorId }) => editorId).join("\n");
+			if (current && gui.blockEditors === activeApi && editors === activeEditors) {
+				if (!waitForProject || !current.betweenProjects()) current.register();
+				return;
+			}
+			stop();
+			if (!visible.length) return;
+			activeApi = gui.blockEditors;
+			activeEditors = editors;
+			current = startRegistration(scratch, vm.runtime, visible);
+		},
+		dispose() {
+			disposed = true;
+			stop();
+		}
+	};
 }
 var block_editor_fixed_inputs_schema_default = {
 	$schema: "https://json-schema.org/draft/2020-12/schema",
@@ -307,75 +411,7 @@ var fixedInputEditors = [...new Set(fields.map((f) => f.opcode))].map((opcode) =
 		settings: null
 	})
 }));
-/**
-* Registration follows the advertised opcode membership and the optional host capability.
-* Loading a project disposes the runtime, which releases the registrations, but the extension
-* stays loaded for the next project: they are registered again once that project has loaded.
-* Only the owner's dispose is final.
-*/
-function fixedInputRegistration(scratch) {
-	const host = scratch ?? {};
-	let active;
-	let membership = "";
-	const removers = [];
-	let stopped = false;
-	let released = false;
-	let requested = [];
-	const clear = () => {
-		host.vm?.runtime?.off?.("RUNTIME_DISPOSED", release);
-		host.vm?.runtime?.off?.("PROJECT_LOADED", restore);
-		for (const remove of removers.splice(0).reverse()) remove();
-		active = void 0;
-		membership = "";
-	};
-	const register = (visibleOpcodes) => {
-		const api = host.gui?.blockEditors;
-		const definitions = fixedInputEditors.filter((definition) => definition.opcodes.every((opcode) => visibleOpcodes.includes(opcode)));
-		const key = definitions.map((definition) => definition.editorId).join(",");
-		if (api === active && membership === key) return;
-		clear();
-		if (api?.apiVersion !== 1 || typeof api.registerFixedInputEditor !== "function" || !definitions.length) return;
-		try {
-			for (const definition of definitions) {
-				const remove = api.registerFixedInputEditor.call(api, definition);
-				if (typeof remove !== "function") throw new TypeError("Invalid fixed input cleanup.");
-				removers.push(remove);
-			}
-			active = api;
-			membership = key;
-			host.vm?.runtime?.on?.("RUNTIME_DISPOSED", release);
-		} catch (error) {
-			clear();
-			throw error;
-		}
-	};
-	/** The runtime of this project is gone; wait for the next project before registering again. */
-	const release = () => {
-		clear();
-		released = true;
-		host.vm?.runtime?.on?.("PROJECT_LOADED", restore);
-	};
-	const restore = () => {
-		if (stopped || !released) return;
-		released = false;
-		try {
-			register(requested);
-		} catch {}
-	};
-	const shutdown = () => {
-		stopped = true;
-		released = false;
-		clear();
-	};
-	return {
-		ensure(visibleOpcodes) {
-			requested = visibleOpcodes;
-			if (stopped || released) return;
-			register(visibleOpcodes);
-		},
-		dispose: shutdown
-	};
-}
+var fixedInputRegistration = (scratch) => createFixedInputRegistration(scratch, () => fixedInputEditors, { waitForProject: true });
 var block_definitions_default = {
 	extensionName: "TurboWarp-HTTP-Server",
 	menus: { "routeMethods": {
