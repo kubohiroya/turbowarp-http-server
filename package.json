@@ -68,15 +68,15 @@
     "examples:check": "node scripts/check-examples.ts",
     "runtime-sources": "node scripts/generate-runtime-sources.ts",
     "published-extensions": "tsx scripts/update-published-extensions.mts",
-    "docs": "node scripts/generate-readme.ts",
-    "docs:check": "node scripts/generate-readme.ts --check",
+    "docs": "turbowarp-extension-tools readme build",
+    "docs:check": "turbowarp-extension-tools readme check",
     "pack:check": "npm pack --dry-run --ignore-scripts",
     "start": "node dist/cli.js",
     "check:dist": "pnpm run build && node scripts/check-dist.ts",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run examples:check && pnpm run docs:check && pnpm run check:dist && pnpm run pack:check && pnpm run samples:check",
-    "samples:build": "node scripts/build-samples.mjs",
-    "samples:check": "node scripts/build-samples.mjs --check && node --test scripts/verify-samples.mjs",
-    "pages:build": "node scripts/prepare-pages.mjs"
+    "samples:build": "turbowarp-extension-tools samples build",
+    "samples:check": "turbowarp-extension-tools samples check",
+    "pages:build": "turbowarp-extension-tools pages"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
@@ -93,6 +93,7 @@
     "@eslint/js": "^9.39.5",
     "@kubohiroya/turbowarp-extension-data-editor": "^0.13.8",
     "@kubohiroya/turbowarp-extension-manifest": "^0.11.0",
+    "@kubohiroya/turbowarp-extension-tools": "^0.1.2",
     "@kubohiroya/turbowarp-named-data": "^0.10.0",
     "@kubohiroya/turbowarp-structured-data": "^0.19.1",
     "@kubohiroya/vite-plugin-turbowarp-extension": "^1.1.0",

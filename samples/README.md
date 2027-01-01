@@ -75,7 +75,7 @@ npx wrangler d1 execute my-board-db --remote --command "DELETE FROM kvs WHERE na
 
 ## 編集と再生成
 
-各ディレクトリの`project.json`とSVGが編集元、`manifest.json` は配信/依存/確認条件です。Node.jsは`.nvmrc`を使用し `node scripts/build-samples.mjs`、`node scripts/build-samples.mjs --check`、`node --test scripts/verify-samples.mjs`、`node scripts/prepare-pages.mjs` で生成・検査します。ZIP日時/エントリー順は固定。SB3のJSは配布JSをそのまま使うため、TurboWarp Plus Editorでは確認画面なしに開きます。
+各ディレクトリの`project.json`とSVGが編集元、`manifest.json` は配信/依存/確認条件です。Node.jsは`.nvmrc`を使用し `pnpm run samples:build`、`pnpm run samples:check`、`pnpm run pages:build` で生成・検査します。ZIP日時/エントリー順は固定。SB3のJSは配布JSをそのまま使うため、TurboWarp Plus Editorでは確認画面なしに開きます。
 
 `dependencies/`は、npmで公開した`@kubohiroya/turbowarp-kvs`と`@kubohiroya/turbowarp-structured-data`（どちらもMPL-2.0）の配布JSです。版とchecksumは`manifest.json`に書きます。版を上げるときは、変換できる版かどうかを`src/compiler/manifest/published-extensions.ts`で確かめます。
 
