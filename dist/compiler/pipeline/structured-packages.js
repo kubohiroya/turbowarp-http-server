@@ -3,7 +3,7 @@
  * on one only when its IR needs it, and runs the same implementation as the browser.
  */
 export const STRUCTURED_YAML_PACKAGE = { name: '@kubohiroya/turbowarp-yaml-json', range: '^0.14.0' };
-export const STRUCTURED_SCHEMA_PACKAGE = { name: '@kubohiroya/turbowarp-named-functions', range: '>=0.24.2 <0.30.0' };
+export const STRUCTURED_SCHEMA_PACKAGE = { name: '@kubohiroya/turbowarp-named-functions', range: '>=0.30.0 <0.33.0' };
 export function structuredPackages(ir) {
     const used = { yaml: false, schema: false };
     const visit = (node) => {

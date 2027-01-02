@@ -100,6 +100,20 @@ export const PUBLISHED_EXTENSIONS = [
                 "scripts": {
                     "kvs.js": "372212c0e3c8cf4700ca2957fbd95a3341b4c1f865d17d77c1f811187d9e40c0"
                 }
+            },
+            {
+                "version": "0.7.4",
+                "manifest": "kubohiroyakvs@0.1.0",
+                "scripts": {
+                    "kvs.js": "064c4220b56a050f819b0647d0414c39a015286e3d4d28aab8de6dfe336148f7"
+                }
+            },
+            {
+                "version": "0.7.5",
+                "manifest": "kubohiroyakvs@0.1.0",
+                "scripts": {
+                    "kvs.js": "78de808b6cc7bd84220c212bff3cf5f557e868c47cd4d3ab04746459ddf638bd"
+                }
             }
         ]
     },
@@ -290,6 +304,38 @@ export const PUBLISHED_EXTENSIONS = [
                 "scripts": {
                     "structured-data.js": "81a0231c2d55bdab67b4eb97f071bb506af8e5b15e60ddac39d7dc487ac741e9",
                     "structured-data.startup-flags.js": "e600aeb0a436270a9c386c059ff8f4841afc7bb78541b4e89031a25ffea92546"
+                }
+            },
+            {
+                "version": "0.19.2",
+                "manifest": "kubohiroyastructureddata@0.18.0",
+                "scripts": {
+                    "structured-data.js": "4b8579257e82467a3adba8035275887a981fa97f5d13cc4c71a91f663658141a",
+                    "structured-data.startup-flags.js": "b67903eaa92ee8893aeed7faa0e3a15ef3f834ef85dfac6cd16c10c0b431c4e3"
+                }
+            },
+            {
+                "version": "0.19.3",
+                "manifest": "kubohiroyastructureddata@0.18.0",
+                "scripts": {
+                    "structured-data.js": "691b7a4dca1005eb044e470ec5342d53bc0daa21bfbfb976e5ba047ddd2202bc",
+                    "structured-data.startup-flags.js": "dda0cf12f6de29bea5a0024c269dc13c9b319a35d642ecac81eff6823bbb9d4c"
+                }
+            },
+            {
+                "version": "0.19.4",
+                "manifest": "kubohiroyastructureddata@0.18.0",
+                "scripts": {
+                    "structured-data.js": "fdd8e14a3b4d4117a18c5527917c1da258642bff6df41538004ce3918fb81b9a",
+                    "structured-data.startup-flags.js": "44ea92240cdd3b9f8a2239fb4dc351768f879fceb4e3758f975e3908784db2e1"
+                }
+            },
+            {
+                "version": "0.19.5",
+                "manifest": "kubohiroyastructureddata@0.18.0",
+                "scripts": {
+                    "structured-data.js": "fdd8e14a3b4d4117a18c5527917c1da258642bff6df41538004ce3918fb81b9a",
+                    "structured-data.startup-flags.js": "44ea92240cdd3b9f8a2239fb4dc351768f879fceb4e3758f975e3908784db2e1"
                 }
             }
         ]

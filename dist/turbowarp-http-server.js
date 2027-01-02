@@ -3,7 +3,7 @@
 // Description: Connect TurboWarp blocks to an HTTP bridge server over WebSocket.
 // By: Hiroya Kubo
 // License: MPL-2.0
-// Version: 0.14.7
+// Version: 0.14.8
 // Package: @kubohiroya/turbowarp-http-server
 // Repository: https://github.com/kubohiroya/turbowarp-http-server
 

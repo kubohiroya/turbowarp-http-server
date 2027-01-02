@@ -6,7 +6,7 @@ const PACKAGE_NAME = '@kubohiroya/turbowarp-kvs';
  */
 export const KVS_PACKAGE_VERSIONS = [
     '0.1.0', '0.2.0', '0.2.1', '0.3.0', '0.4.0', '0.4.1', '0.5.0', '0.5.1', '0.6.0', '0.6.1',
-    '0.7.0', '0.7.1', '0.7.2', '0.7.3'
+    '0.7.0', '0.7.1', '0.7.2', '0.7.3', '0.7.4', '0.7.5'
 ];
 export class KvsLoweringContext {
     constructor(diagnostics = []) {
