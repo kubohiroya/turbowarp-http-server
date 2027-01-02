@@ -3,7 +3,7 @@
 // Description: Connect TurboWarp blocks to an HTTP bridge server over WebSocket.
 // By: Hiroya Kubo
 // License: MPL-2.0
-// Version: 0.14.8
+// Version: 0.14.9
 // Package: @kubohiroya/turbowarp-http-server
 // Repository: https://github.com/kubohiroya/turbowarp-http-server
 
@@ -23,7 +23,7 @@ var extensionConfig = {
 	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHBhdGggZD0iTTI4LjAgMjcuMEwyOC4wIDUuME0yOC4wIDI3LjBMNDMuNiAxMS40TTI4LjAgMjcuMEw1MC4wIDI3LjBNMjguMCAyNy4wTDQzLjYgNDIuNk0yOC4wIDI3LjBMMjguMCA0OS4wTTI4LjAgMjcuMEwxMi40IDQyLjZNMjguMCAyNy4wTDYuMCAyNy4wTTI4LjAgMjcuMEwxMi40IDExLjQiIHN0cm9rZT0iIzI1NjNFQiIgc3Ryb2tlLXdpZHRoPSIxLjA0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjguMCAxMC4wTDQwLjAgMTUuMEw0NS4wIDI3LjBMNDAuMCAzOS4wTDI4LjAgNDQuMEwxNi4wIDM5LjBMMTEuMCAyNy4wTDE2LjAgMTUuMFoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI1NjNFQiIgc3Ryb2tlLXdpZHRoPSIxLjMiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNMjIuNSAyMWgxMS41bDcgN3YxNC41YTIgMiAwIDAgMS0yIDJIMjIuNWEyIDIgMCAwIDEtMi0yVjIzYTIgMiAwIDAgMSAyLTJ6IiBmaWxsPSIjZmZmIiBzdHJva2U9IiMxNjMwNUMiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTM0IDIxdjdoNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTYzMDVDIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yNS41IDMzLjVoOS41TTI1LjUgMzkuNWg0LjUiIHN0cm9rZT0iIzE2MzA1QyIgc3Ryb2tlLXdpZHRoPSIyLjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNCAwVjguMCIgc3Ryb2tlPSIjMTYzMDVDIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTEyLjMgOC41TDYuMSA2LjlMMy4xIDIuOU0xNS43IDguNUwyMS45IDYuOUwyNC45IDIuOU0xMi4zIDEwLjBMNS40IDkuOUwyLjEgNi45TTE1LjcgMTAuMEwyMi42IDkuOUwyNS45IDYuOU0xMi4zIDExLjhMNS40IDExLjlMMi4xIDE0LjlNMTUuNyAxMS44TDIyLjYgMTEuOUwyNS45IDE0LjlNMTIuMyAxMy4zTDYuMSAxNC45TDMuMSAxOC45TTE1LjcgMTMuM0wyMS45IDE0LjlMMjQuOSAxOC45IiBmaWxsPSJub25lIiBzdHJva2U9IiMxNjMwNUMiIHN0cm9rZS13aWR0aD0iMS4wNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTQiIGN5PSIxMC45IiByPSIzLjQiIGZpbGw9IiMxNjMwNUMiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE1LjEiIHI9IjIuMyIgZmlsbD0iIzE2MzA1QyIvPjwvc3ZnPg=="
 };
 //#endregion
-//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.8_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-schema.js
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.12_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-schema.js
 var numberToken = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u;
 var invalidNumber = Object.freeze({
 	kind: "invalid",
@@ -54,12 +54,86 @@ function parseFixedNumberInput(input) {
 	}) : invalidNumber;
 }
 //#endregion
-//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.8_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-owner.js
-/** Registers at once, and again for each project until disposed. */
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.12_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-bindings.js
+/** Reads a saved number. Spellings such as `001` are projections only; blank and nonfinite text throws. */
+function readFixedNumber(value) {
+	if (typeof value !== "string" && typeof value !== "number" || typeof value === "string" && value.trim() === "") throw new TypeError("Invalid numeric projection.");
+	const number = Number(value);
+	if (!Number.isFinite(number)) throw new TypeError("Invalid numeric projection.");
+	return number;
+}
+var validateCandidate = ({ argument, validate }, accepts) => (candidate, _context, snapshot) => {
+	try {
+		if (accepts(candidate) && (!validate || validate(candidate, snapshot))) return [];
+	} catch (_a) {}
+	return [{
+		path: argument,
+		message: "Check this value before saving."
+	}];
+};
+var labelled = ({ label, help }) => ({
+	...label === void 0 ? {} : { label },
+	...help === void 0 ? {} : { help }
+});
+/** A number input: old spellings are shown, and only a strict new number is written. */
+function fixedNumberBinding(options) {
+	return {
+		argument: options.argument,
+		schemaBundle: options.schemaBundle,
+		control: {
+			kind: "number",
+			...labelled(options)
+		},
+		read: readFixedNumber,
+		encode(value) {
+			const parsed = parseFixedNumberInput(value);
+			if (parsed.kind !== "valid") throw new TypeError("Invalid new number.");
+			return parsed.token;
+		},
+		validateCandidate: validateCandidate(options, (candidate) => {
+			readFixedNumber(candidate);
+			return true;
+		})
+	};
+}
+/** A closed list of values. An unknown saved value is shown as it is until a choice replaces it. */
+function fixedChoiceBinding(options) {
+	const { choices, normalize = (value) => value } = options;
+	const known = (value) => choices.some((choice) => choice.value === value);
+	return {
+		argument: options.argument,
+		schemaBundle: options.schemaBundle,
+		control: {
+			kind: "enum",
+			...labelled(options),
+			choices
+		},
+		read(value) {
+			if (typeof value !== "string") throw new TypeError("Invalid string projection.");
+			const choice = normalize(value);
+			return known(choice) ? choice : value;
+		},
+		encode(value) {
+			if (typeof value !== "string" || !known(value)) throw new TypeError("Invalid new enum value.");
+			return value;
+		},
+		validateCandidate: validateCandidate(options, known)
+	};
+}
+//#endregion
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.12_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/block-editor-registration.js
+var methods = {
+	fixedInputs: "registerFixedInputEditor",
+	schemaBundles: "registerSchemaBundle",
+	sourceEditors: "registerSourceEditor"
+};
+/** Registers at once, and again for each project until disposed. Kinds that the GUI lacks are left out. */
 function startRegistration(scratch, runtime, definitions) {
 	const { gui = {} } = scratch || {};
 	const api = gui.blockEditors;
-	if (!api || api.apiVersion !== 1 || typeof api.registerFixedInputEditor !== "function") return void 0;
+	if (!api || api.apiVersion !== 1) return void 0;
+	const kinds = Object.keys(methods).filter((kind) => definitions[kind] && typeof api[methods[kind]] === "function");
+	if (!kinds.length) return void 0;
 	const events = runtime || {};
 	const removers = [];
 	let registered = false;
@@ -69,13 +143,13 @@ function startRegistration(scratch, runtime, definitions) {
 		registered = false;
 		for (const remove of removers.splice(0).reverse()) remove();
 	};
-	const register = () => {
-		if (disposed || registered) return;
+	const read = () => kinds.map((kind) => [methods[kind], definitions[kind]()]);
+	const add = (groups) => {
 		registered = true;
 		try {
-			for (const definition of definitions) {
-				const remove = api.registerFixedInputEditor(definition);
-				if (typeof remove !== "function") throw new TypeError("Invalid fixed input registration disposer.");
+			for (const [method, group] of groups) for (const definition of group) {
+				const remove = api[method](definition);
+				if (typeof remove !== "function") throw new TypeError("Invalid block editor registration disposer.");
 				removers.push(remove);
 			}
 		} catch (error) {
@@ -83,12 +157,21 @@ function startRegistration(scratch, runtime, definitions) {
 			throw error;
 		}
 	};
+	const register = () => {
+		if (!disposed && !registered) add(read());
+	};
+	const refresh = () => {
+		if (disposed || between) return;
+		const groups = read();
+		release();
+		add(groups);
+	};
 	const restore = () => {
 		between = false;
 		try {
 			register();
 		} catch (error) {
-			console.error("Fixed input editors were not registered again:", error);
+			console.error("Block editors were not registered again:", error);
 		}
 	};
 	const suspend = () => {
@@ -116,10 +199,13 @@ function startRegistration(scratch, runtime, definitions) {
 	}
 	return {
 		register,
+		refresh,
 		betweenProjects: () => between,
 		dispose
 	};
 }
+//#endregion
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-extension-data-editor@0.13.12_react@18.3.1/node_modules/@kubohiroya/turbowarp-extension-data-editor/dist/fixed-input-owner.js
 /**
 * For an extension whose blocks change: call `ensure` from each `getInfo`. It registers again only
 * when the blocks or the GUI changed, or when the editors are not registered now.
@@ -149,7 +235,7 @@ function createFixedInputRegistration(scratch, definitions, { waitForProject = f
 			if (!visible.length) return;
 			activeApi = gui.blockEditors;
 			activeEditors = editors;
-			current = startRegistration(scratch, vm.runtime, visible);
+			current = startRegistration(scratch, vm.runtime, { fixedInputs: () => visible });
 		},
 		dispose() {
 			disposed = true;
@@ -265,152 +351,59 @@ function fixedInputBundle(opcode, argument) {
 //#region src/fixed-input-editors.ts
 var extensionId = "kubohiroyaturbowarphttpserver";
 var repository = "turbowarp-http-server";
-var fields = [
-	{
-		"opcode": "changeHandlerVariable",
-		"argument": "AMOUNT",
-		"control": "number",
-		"choices": [],
-		"normalization": "identity",
-		"shape": "math_number.NUM",
-		"maxBytes": false
-	},
-	{
-		"opcode": "setHttpStatus",
-		"argument": "STATUS",
-		"control": "number",
-		"choices": [],
-		"normalization": "identity",
-		"shape": "math_number.NUM",
-		"maxBytes": false
-	},
-	{
-		"opcode": "respondWithNamedBody",
-		"argument": "KIND",
-		"control": "enum",
-		"choices": [
-			"structured",
-			"document",
-			"binary",
-			"asset"
-		],
-		"normalization": "lowercase",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	},
-	{
-		"opcode": "respondWithNamedBody",
-		"argument": "SCOPE",
-		"control": "enum",
-		"choices": ["target", "project"],
-		"normalization": "lowercase",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	},
-	{
-		"opcode": "respondWithNamedBody",
-		"argument": "REPRESENTATION",
-		"control": "enum",
-		"choices": [
-			"json",
-			"yaml",
-			"html",
-			"markdown",
-			"raw"
-		],
-		"normalization": "lowercase",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	},
-	{
-		"opcode": "respondWithNamedBody",
-		"argument": "MAX_BYTES",
-		"control": "number",
-		"choices": [],
-		"normalization": "identity",
-		"shape": "math_number.NUM",
-		"maxBytes": true
-	},
-	{
-		"opcode": "markdownHeading",
-		"argument": "LEVEL",
-		"control": "number",
-		"choices": [],
-		"normalization": "identity",
-		"shape": "math_number.NUM",
-		"maxBytes": false
-	}
-];
-function literalString(value) {
-	if (typeof value !== "string") throw new TypeError("Expected a string literal.");
-	return value;
-}
-/** Legacy nonempty finite aliases are projections; opening never creates a write. */
-function existingFixedNumber(value) {
-	if (typeof value !== "string" && typeof value !== "number" || typeof value === "string" && value.trim() === "") throw new TypeError("Unavailable numeric projection.");
-	const number = Number(value);
-	if (!Number.isFinite(number)) throw new TypeError("Unavailable numeric projection.");
-	return number;
-}
-function normalizeChoice(field, raw) {
-	if (field.normalization === "lowercase") return raw.toLowerCase();
-	if (field.normalization === "method") return raw.trim().toUpperCase();
-	if (field.normalization === "trim") return raw.trim();
-	if (field.normalization === "parse-format") {
-		const lower = raw.trim().toLowerCase();
-		return lower === "json" ? "JSON" : lower === "yaml" ? "YAML" : lower === "auto" ? "auto" : raw;
-	}
-	return raw;
-}
-function binding(field) {
-	return {
-		argument: field.argument,
-		schemaBundle: fixedInputBundle(field.opcode, field.argument),
-		control: {
-			kind: field.control,
-			...field.control === "enum" ? { choices: field.choices.map((value) => ({ value })) } : {}
-		},
-		read(value) {
-			return field.control === "number" ? existingFixedNumber(value) : normalizeChoice(field, literalString(value));
-		},
-		encode(value) {
-			if (field.control === "number") {
-				const parsed = parseFixedNumberInput(value);
-				if (parsed.kind !== "valid") throw new TypeError("Invalid new numeric input.");
-				return parsed.token;
-			}
-			const raw = literalString(value), normalized = normalizeChoice(field, raw);
-			if (!field.choices.includes(normalized)) throw new TypeError("Unsupported fixed choice.");
-			return field.shape === "menu-shadow" || field.shape === "direct-field-dropdown" ? normalized : raw;
-		},
-		validateCandidate(value) {
-			try {
-				if (field.control === "number") {
-					const number = existingFixedNumber(value);
-					if (field.maxBytes && (!Number.isSafeInteger(Math.trunc(number)) || Math.trunc(number) < 1)) return [{ message: "Invalid named body size." }];
-					return [];
-				}
-				return field.choices.includes(normalizeChoice(field, literalString(value))) ? [] : [{ message: "Unsupported fixed choice." }];
-			} catch {
-				return [{ message: "Invalid fixed input." }];
-			}
-		}
-	};
-}
-var fixedInputEditors = [...new Set(fields.map((f) => f.opcode))].map((opcode) => ({
+var number = (opcode, argument, validate) => fixedNumberBinding({
+	argument,
+	schemaBundle: fixedInputBundle(opcode, argument),
+	...validate ? { validate } : {}
+});
+var choice = (opcode, argument, values, normalize) => fixedChoiceBinding({
+	argument,
+	schemaBundle: fixedInputBundle(opcode, argument),
+	choices: values.map((value) => ({ value })),
+	normalize
+});
+var editor = (opcode, bindings) => ({
 	apiVersion: 1,
 	extensionId,
 	editorId: `${opcode}-fixed-inputs`,
 	opcodes: [`${extensionId}_${opcode}`],
 	contractId: `${repository}/${opcode}`,
 	contractRevision: "fixed-inputs-v1",
-	bindings: fields.filter((field) => field.opcode === opcode).map(binding),
+	bindings,
 	validationContext: () => ({
 		consumerId: repository,
 		nowMs: 0,
 		settings: null
 	})
-}));
+});
+/** The runtime drops the fraction before it uses the size. */
+var isBodySize = (candidate) => {
+	const size = Math.trunc(readFixedNumber(candidate));
+	return Number.isSafeInteger(size) && size >= 1;
+};
+var lowercase = (value) => value.toLowerCase();
+var fixedInputEditors = [
+	editor("changeHandlerVariable", [number("changeHandlerVariable", "AMOUNT")]),
+	editor("setHttpStatus", [number("setHttpStatus", "STATUS")]),
+	editor("respondWithNamedBody", [
+		choice("respondWithNamedBody", "KIND", [
+			"structured",
+			"document",
+			"binary",
+			"asset"
+		], lowercase),
+		choice("respondWithNamedBody", "SCOPE", ["target", "project"], lowercase),
+		choice("respondWithNamedBody", "REPRESENTATION", [
+			"json",
+			"yaml",
+			"html",
+			"markdown",
+			"raw"
+		], lowercase),
+		number("respondWithNamedBody", "MAX_BYTES", isBodySize)
+	]),
+	editor("markdownHeading", [number("markdownHeading", "LEVEL")])
+];
 var fixedInputRegistration = (scratch) => createFixedInputRegistration(scratch, () => fixedInputEditors, { waitForProject: true });
 var block_definitions_default = {
 	extensionName: "TurboWarp-HTTP-Server",
