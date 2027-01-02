@@ -28,7 +28,7 @@ export const DEFAULT_COMPILER_MANIFEST_LIMITS: Readonly<CompilerManifestLimits> 
   maxBlocks: 2048
 };
 
-const BLOCK_TYPES = new Set<ManifestBlockType>(['COMMAND', 'REPORTER', 'BOOLEAN', 'HAT', 'LOOP']);
+const BLOCK_TYPES = new Set<ManifestBlockType>(['COMMAND', 'REPORTER', 'BOOLEAN', 'HAT', 'LOOP', 'CONDITIONAL']);
 const ARGUMENT_TYPES = new Set<ManifestArgumentType>(['STRING', 'NUMBER', 'BOOLEAN']);
 const RESULT_TYPES = new Set<ManifestResultType>(['json', 'boolean', 'number', 'string', 'void', 'jsonText', 'yamlText']);
 const EFFECTS = new Set<ManifestEffect>([

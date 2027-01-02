@@ -101,7 +101,7 @@
       "required": ["opcode", "blockType", "arguments"],
       "properties": {
         "opcode": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
-        "blockType": {"enum": ["COMMAND", "REPORTER", "BOOLEAN", "HAT", "LOOP"]},
+        "blockType": {"enum": ["COMMAND", "REPORTER", "BOOLEAN", "HAT", "LOOP", "CONDITIONAL"]},
         "arguments": {"type": "array", "items": {"$ref": "#/$defs/argument"}},
         "resultType": {"enum": ["json", "boolean", "number", "string", "void", "jsonText", "yamlText"]},
         "effect": {

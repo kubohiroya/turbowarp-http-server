@@ -46,6 +46,14 @@ describe('real extension API manifests', () => {
     expect(found).toContain('turbowarp-structured-data');
   });
 
+  it('reads blocks with several branches, as Named Functions has them', async () => {
+    const manifest = parseCompilerExtensionManifestJson(
+      await readFile('node_modules/@kubohiroya/turbowarp-named-functions/dist/extension-manifest.json', 'utf8')
+    );
+
+    expect(manifest.blocks.find(({opcode}) => opcode === 'tryCatch')?.blockType).toBe('CONDITIONAL');
+  });
+
   it('registers the published Structured Data manifest against the compiler allowlist', async () => {
     const packageDirectory = 'node_modules/@kubohiroya/turbowarp-structured-data';
     const packageJson = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8')) as {
