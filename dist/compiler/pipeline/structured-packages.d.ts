@@ -9,7 +9,7 @@ export declare const STRUCTURED_YAML_PACKAGE: {
 };
 export declare const STRUCTURED_SCHEMA_PACKAGE: {
     readonly name: "@kubohiroya/turbowarp-named-functions";
-    readonly range: ">=0.30.0 <0.33.0";
+    readonly range: ">=0.30.0 <0.36.0";
 };
 export interface StructuredPackages {
     yaml: boolean;

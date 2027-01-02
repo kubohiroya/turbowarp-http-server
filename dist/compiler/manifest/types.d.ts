@@ -1,7 +1,7 @@
 export declare const COMPILER_MANIFEST_FORMAT_VERSIONS: readonly [1, 2];
 export declare const COMPILER_MANIFEST_LOCK_VERSION: 1;
 export type CompilerManifestFormatVersion = (typeof COMPILER_MANIFEST_FORMAT_VERSIONS)[number];
-export type ManifestBlockType = 'COMMAND' | 'REPORTER' | 'BOOLEAN' | 'HAT' | 'LOOP';
+export type ManifestBlockType = 'COMMAND' | 'REPORTER' | 'BOOLEAN' | 'HAT' | 'LOOP' | 'CONDITIONAL';
 export type ManifestArgumentType = 'STRING' | 'NUMBER' | 'BOOLEAN';
 export type ManifestResultType = 'json' | 'boolean' | 'number' | 'string' | 'void'
 /** A string whose content is serialized JSON or YAML, which 'string' alone would not record. */

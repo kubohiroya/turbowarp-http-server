@@ -3,7 +3,7 @@ export const COMPILER_MANIFEST_LOCK_VERSION = 1 as const;
 
 export type CompilerManifestFormatVersion = (typeof COMPILER_MANIFEST_FORMAT_VERSIONS)[number];
 
-export type ManifestBlockType = 'COMMAND' | 'REPORTER' | 'BOOLEAN' | 'HAT' | 'LOOP';
+export type ManifestBlockType = 'COMMAND' | 'REPORTER' | 'BOOLEAN' | 'HAT' | 'LOOP' | 'CONDITIONAL';
 export type ManifestArgumentType = 'STRING' | 'NUMBER' | 'BOOLEAN';
 export type ManifestResultType =
   | 'json'

@@ -6,7 +6,7 @@ export const DEFAULT_COMPILER_MANIFEST_LIMITS = {
     maxDepth: 64,
     maxBlocks: 2048
 };
-const BLOCK_TYPES = new Set(['COMMAND', 'REPORTER', 'BOOLEAN', 'HAT', 'LOOP']);
+const BLOCK_TYPES = new Set(['COMMAND', 'REPORTER', 'BOOLEAN', 'HAT', 'LOOP', 'CONDITIONAL']);
 const ARGUMENT_TYPES = new Set(['STRING', 'NUMBER', 'BOOLEAN']);
 const RESULT_TYPES = new Set(['json', 'boolean', 'number', 'string', 'void', 'jsonText', 'yamlText']);
 const EFFECTS = new Set([
